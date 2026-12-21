@@ -72,6 +72,7 @@ function buildFirefox() {
   };
 
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  validateManifest(manifest, 'firefox');
   console.log('build-browsers: built dist-firefox/ (Firefox 128+ MV3)');
 }
 
@@ -99,6 +100,7 @@ function buildSafari() {
   };
 
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  validateManifest(manifest, 'safari');
   console.log('build-browsers: built dist-safari/ (Safari WebExtension)');
 
   if (runXcode) {
@@ -124,6 +126,25 @@ function buildSafari() {
     console.log(
       '  To wrap into a Safari macOS app (requires Xcode): npm run build:safari -- --xcode',
     );
+  }
+}
+
+function validateManifest(manifest, browser) {
+  const errors = [];
+  if (manifest.minimum_chrome_version) errors.push('minimum_chrome_version must be removed');
+  if ((manifest.permissions ?? []).includes('sidePanel')) errors.push('sidePanel permission must be removed');
+  if (JSON.stringify(manifest.web_accessible_resources ?? []).includes('use_dynamic_url')) {
+    errors.push('use_dynamic_url is Chrome-only');
+  }
+  if (browser === 'firefox' && !manifest.browser_specific_settings?.gecko?.id) {
+    errors.push('missing browser_specific_settings.gecko.id');
+  }
+  if (browser === 'safari' && (manifest.optional_permissions ?? []).includes('nativeMessaging')) {
+    errors.push('Safari does not support Chrome optional_permissions.nativeMessaging');
+  }
+  if (errors.length > 0) {
+    console.error(`build-browsers: invalid ${browser} manifest: ${errors.join('; ')}`);
+    process.exit(1);
   }
 }
 

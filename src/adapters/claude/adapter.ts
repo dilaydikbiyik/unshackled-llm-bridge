@@ -23,7 +23,8 @@ export class ClaudeAdapter extends BaseAdapter {
 
   override async readConversation(options: ReadOptions = {}): Promise<BridgeConversation> {
     const turns = await this.readTurns(options, (turn) => this.readTurn(turn));
-    const messages: ChatMessage[] = turns.map((turn, index) => ({ ...turn, index }));
+    const messages: ChatMessage[] =
+      turns.length > 0 ? turns.map((turn, index) => ({ ...turn, index })) : this.readHeuristicTurns();
 
     const modelMode = await this.getModelMode();
     return createConversation({

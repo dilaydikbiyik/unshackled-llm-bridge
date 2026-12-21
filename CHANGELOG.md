@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] — 2026-12-21
+
+### Fixed
+- **Floating Fork handle race condition (`fork-button.ts`, `e2e/extension.ts`).** `pointerleave` in
+  capture mode previously fired for every inner descendant element without cancelling prior hide
+  timers, hiding `#fork` mid-click on slower machines/CI. Now ignores inner-child leaves, cancels
+  prior timers before scheduling, preserves visibility while hovered, and makes `forkFrom()`
+  deterministic.
+
+### Added
+- **Self-healing heuristic fallback across all four built-in adapters** (`base-adapter.ts`,
+  ChatGPT, Claude, Gemini, DeepSeek): when configured `messageContainer` selectors find zero turns
+  after a platform DOM change, adapters fall back to `readHeuristicTurns()` while `healthCheck()`
+  continues to report drift honestly.
+- **Gemini thinking-block stripping** (`gemini/adapter.ts`, `config/selectors.json`): removes
+  `model-thoughts` and `.thoughts-content` chrome before transfer.
+- **Side panel session search filter** (`src/views/sidepanel/sections/bridge.ts`): live filter box
+  appears automatically when 4+ local sessions or saved chats exist.
+- **CI multi-browser packaging & automated GitHub Releases** (`.github/workflows/ci.yml`,
+  `.github/workflows/release.yml`, `scripts/build-browsers.mjs`): validates Firefox/Safari
+  manifests on every build, uploads Chromium/Firefox/Safari zips + `dist-bridge/` as CI artifacts,
+  and auto-publishes GitHub Releases on `v*` tags.
+
 ## [1.3.1] — 2026-12-21
 
 ### Added

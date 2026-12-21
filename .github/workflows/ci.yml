@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Lint · typecheck · test · build
+    name: Lint · typecheck · test · build · package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,14 +37,16 @@ jobs:
       - name: Test with coverage
         run: npm run coverage
 
-      - name: Build
-        run: npm run build
+      - name: Build & package all browser bundles
+        run: npm run build && npm run package
 
-      - name: Upload built extension
+      - name: Upload built browser packages & bridge CLI/MCP
         uses: actions/upload-artifact@v7
         with:
-          name: unshackled-llm-bridge-dist
-          path: dist/
+          name: unshackled-llm-bridge-packages
+          path: |
+            release/*.zip
+            dist-bridge/
           retention-days: 14
 
   e2e:

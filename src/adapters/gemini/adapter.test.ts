@@ -157,4 +157,18 @@ describe('GeminiAdapter.readConversation — earlier turns loaded on scroll', ()
     );
     expect(conversation.messages[0]?.role).toBe('user');
   }, 20_000);
+
+  it('strips Gemini model-thoughts reasoning chrome before transferring', async () => {
+    document.body.innerHTML = `
+      <main>
+        <user-query><p>Explain BPE tokenization</p></user-query>
+        <model-response>
+          <model-thoughts><p>Internal thinking trace to hide.</p></model-thoughts>
+          <p>Byte Pair Encoding merges frequent symbol pairs.</p>
+        </model-response>
+      </main>`;
+    const conversation = await new GeminiAdapter(selectors).readConversation();
+    expect(conversation.messages[1]?.content).toContain('Byte Pair Encoding');
+    expect(conversation.messages[1]?.content).not.toContain('Internal thinking trace');
+  });
 });

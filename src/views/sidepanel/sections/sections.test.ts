@@ -685,5 +685,23 @@ describe('local agent bridge section (Agent <-> Agent & Web)', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('#bridge-status')?.textContent).toContain('Could not transfer'),
     );
+
+    // Filter input appears when 4+ sessions/capsules exist and filters options cleanly.
+    const manyState = {
+      connected: true as const,
+      sessions: [
+        { agent: 'antigravity' as const, sessionId: 's1', updatedAt: '2026-12-21T10:00:00Z', cwd: '/w/alpha', messageCount: 5, preview: 'Auth refactor' },
+        { agent: 'antigravity' as const, sessionId: 's2', updatedAt: '2026-12-21T09:00:00Z', cwd: '/w/beta', messageCount: 8, preview: 'Literature review' },
+        { agent: 'codex' as const, sessionId: 's3', updatedAt: '2026-12-21T08:00:00Z', cwd: '/w/gamma', messageCount: 3, preview: 'SQL tuning' },
+        { agent: 'claude-code' as const, sessionId: 's4', updatedAt: '2026-12-21T07:00:00Z', cwd: '/w/delta', messageCount: 4, preview: 'Docker setup' },
+      ],
+      capsules: [],
+    };
+    const filtered = mount(renderBridge('en', manyState));
+    bindBridge(filtered, 'en', manyState, vi.fn());
+    const input = filtered.querySelector<HTMLInputElement>('#bridge-filter')!;
+    input.value = 'literature';
+    input.dispatchEvent(new Event('input'));
+    expect(filtered.querySelector<HTMLSelectElement>('#bridge-capsule')!.value).toBe('session:antigravity:s2');
   });
 });

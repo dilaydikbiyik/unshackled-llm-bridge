@@ -1,7 +1,9 @@
-import type { BridgeConversation } from '@domain/conversation/schema';
+import type { BridgeConversation, ChatMessage } from '@domain/conversation/schema';
 import { resolveSelector, resolveSelectorAll, type PlatformSelectors } from '@data/config/selector-config';
 import { platformInfo, type PlatformId } from '@domain/platforms';
+import { extractMarkdown } from './dom-markdown';
 import { createFileTransfer, dispatchFileDrop } from './file-drop';
+import { assignRoles, findTurns } from './generic/detect';
 import { collectVirtualized } from './virtualized';
 import {
   AdapterNotImplementedError,
@@ -209,6 +211,23 @@ export abstract class BaseAdapter implements PlatformAdapter {
   /** How many turns the conversation has in all, where the site says. */
   protected turnTotal(): number | null {
     return null;
+  }
+
+  /**
+   * Last-resort self-healing reader when configured `messageContainer`
+   * selectors find zero turns (e.g. immediately after a platform DOM rebuild).
+   * `healthCheck()` intentionally stays selector-strict so drift is still surfaced.
+   */
+  protected readHeuristicTurns(stripChrome?: (el: Element) => Element): ChatMessage[] {
+    const turns = findTurns(document);
+    if (turns.length === 0) return [];
+    const roles = assignRoles(turns);
+    return turns.map((el, index) => ({
+      role: roles[index] ?? 'assistant',
+      content: extractMarkdown(stripChrome ? stripChrome(el) : el),
+      index,
+      attachmentRefs: [],
+    }));
   }
 
   /**

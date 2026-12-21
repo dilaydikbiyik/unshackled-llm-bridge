@@ -1,6 +1,7 @@
 import { BaseAdapter } from '@adapters/base-adapter';
 import { extractMarkdown } from '@adapters/dom-markdown';
 import type { AdapterCapabilities, ReadOptions } from '@adapters/types';
+import { safeQueryAll } from '@data/config/selector-config';
 import { createConversation, type BridgeConversation, type ChatMessage } from '@domain/conversation/schema';
 import type { PlatformId } from '@domain/platforms';
 
@@ -29,12 +30,13 @@ export class GeminiAdapter extends BaseAdapter {
 
   override async readConversation(options: ReadOptions = {}): Promise<BridgeConversation> {
     const userSelectors = this.selectors['userMessage'] ?? [];
-    const messages: ChatMessage[] = (
+    const matched: ChatMessage[] = (
       await this.readTurns(options, (container) => {
         const role = userSelectors.some((s) => container.matches(s)) ? ('user' as const) : ('assistant' as const);
-        return { role, content: extractMarkdown(container), attachmentRefs: [] };
+        return { role, content: extractMarkdown(this.stripChrome(container)), attachmentRefs: [] };
       })
     ).map((turn, index) => ({ ...turn, index }));
+    const messages = matched.length > 0 ? matched : this.readHeuristicTurns((el) => this.stripChrome(el));
 
     const modelMode = await this.getModelMode();
     return createConversation({
@@ -45,5 +47,15 @@ export class GeminiAdapter extends BaseAdapter {
       attachments: [],
       ...(modelMode.model ? { model: modelMode.model } : {}),
     });
+  }
+
+  private stripChrome(container: Element): Element {
+    const chrome = this.selectors['turnChrome'] ?? [];
+    if (chrome.length === 0) return container;
+    const clone = container.cloneNode(true) as Element;
+    for (const selector of chrome) {
+      safeQueryAll(clone, selector).forEach((region) => region.remove());
+    }
+    return clone;
   }
 }

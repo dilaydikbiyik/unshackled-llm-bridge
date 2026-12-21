@@ -106,6 +106,16 @@ export function renderBridge(lang: Lang, state: BridgeVaultState): SafeHtml {
       ${state.connected &&
       hasItems &&
       html`
+        ${state.sessions.length + state.capsules.length >= 4 &&
+        html`
+          <div class="field">
+            <input
+              type="search"
+              id="bridge-filter"
+              placeholder="${t(lang, 'bridgeFilterPlaceholder')}"
+            />
+          </div>
+        `}
         <div class="field">
           <label for="bridge-capsule">${t(lang, 'bridgeCapsuleLabel')}</label>
           <select id="bridge-capsule">
@@ -176,6 +186,20 @@ export function bindBridge(
 
   const pullBtn = el<HTMLButtonElement>(root, '#bridge-pull');
   const status = el<HTMLElement>(root, '#bridge-status');
+  const sourceSelect = el<HTMLSelectElement>(root, '#bridge-capsule');
+  const filterInput = root.querySelector<HTMLInputElement>('#bridge-filter');
+  filterInput?.addEventListener('input', () => {
+    const q = filterInput.value.trim().toLowerCase();
+    let firstVisible: HTMLOptionElement | null = null;
+    for (const opt of sourceSelect.querySelectorAll<HTMLOptionElement>('option')) {
+      const match = !q || (opt.textContent ?? '').toLowerCase().includes(q);
+      opt.hidden = !match;
+      if (match && !firstVisible) firstVisible = opt;
+    }
+    if (firstVisible && sourceSelect.selectedOptions[0]?.hidden) {
+      sourceSelect.value = firstVisible.value;
+    }
+  });
 
   pullBtn.addEventListener('click', () => {
     const rawSource = el<HTMLSelectElement>(root, '#bridge-capsule').value;

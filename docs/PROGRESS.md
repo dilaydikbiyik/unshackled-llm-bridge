@@ -4,22 +4,19 @@ Updated: 2026-12-21
 
 ## Where it stands
 
-- **v1.3.0 and v1.3.1 committed, tagged, and pushed to `origin/main`.**
+- **v1.3.2 committed, tagged (`v1.3.2`), and pushed to `origin/main` (triggering CI + automated GitHub Release with Chromium, Firefox, and Safari zips).**
 - **Universal Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{ulb,mcp,native-host}.mjs`):**
-  - 1-command onboarding (`ulb init`) auto-configures Antigravity, Codex, Claude Desktop, Cursor, and multi-browser Native Messaging.
-  - Both Antigravity editions (`Antigravity` standalone App + `Antigravity IDE`), `ChatGPT Desktop`, `Claude Desktop`, `Codex`, `Claude Code`, `Cursor`, `Windsurf`, `Gemini CLI`, universal clipboard, arbitrary `app:<Name>`, and browser-free `ulb go <target>` / MCP `bridge_pack(fromSession="auto", launch=true)`.
-  - Antigravity session discovery infers workspace `cwd` from tool-call paths and reads brain artifact `# Heading` / `update_focus` titles.
-- **Cross-browser & store packaging (`scripts/build-browsers.mjs`, `scripts/package.mjs`, `docs/cross-browser.md`):**
-  - `npm run package` produces validated store zips in `release/` for Chromium, Firefox (AMO), and Safari (Xcode).
-- **Platform adapters & 2026 optimizations:**
-  - DeepSeek Web adapter with R1 thinking-block stripping, self-healing heuristic fallback, DevTools `probe` support, and Playwright E2E; ChatGPT Canvas titled markers; zero-key Chrome on-device summarization; LaTeX math protection, water-filling trimming/landmarks, contradiction-aware contrast.
-- **Security verified:** `osascript` `argv`, `0700`/`0600` vault & wrapper permissions, UTF-8 `pbcopy`, `isSafeAppName`, `safeExternalUrl`, 50 MB read cap, prototype-pollution & malformed-payload guards.
-- Verified 2026-12-21: `npm run verify` (55/55 test files, 660/660 tests, >80% coverage), `npm run package` (3 store zips), and Playwright E2E (28/28) all green.
+  - 1-command onboarding (`ulb init`), browser-free `ulb go <target>`, MCP (`bridge_pack` with `fromSession: "auto"` + `launch: true`), both Antigravity editions (`Antigravity` + `Antigravity IDE`), live session filter in Side Panel, Antigravity `cwd` + artifact heading inference.
+- **Cross-browser & release automation (`scripts/build-browsers.mjs`, `scripts/package.mjs`, `.github/workflows/{ci,release}.yml`):**
+  - Automated manifest validation for Firefox & Safari; CI uploads all 3 browser zips + `dist-bridge/`; `v*` tags auto-publish GitHub Releases.
+- **Resilient platform adapters & 2026 optimizations:**
+  - Self-healing `readHeuristicTurns()` fallback across ChatGPT, Claude, Gemini, and DeepSeek; Gemini `model-thoughts` + DeepSeek R1 thinking-block stripping; ChatGPT Canvas titled markers; floating Fork handle timer race fixed; zero-key Chrome on-device summarization; LaTeX math protection, water-filling trimming/landmarks, contradiction-aware contrast.
+- Verified 2026-12-21: `npm run verify` (55/55 test files, 662/662 tests, >80% coverage), `npm run package` (3 store zips), and Playwright E2E (28/28, 0 flaky) all green.
 
 ## Next step
 
-- Refresh unpacked extension (`↻` in `chrome://extensions`) or upload `release/*.zip` to browser stores.
+- Confirm `v1.3.2` CI + GitHub Release are green; refresh unpacked extension (`↻` in `chrome://extensions`).
 
 ## Owner steps
 
-- Chrome Web Store / Edge Add-ons / Firefox AMO / Safari Xcode upload; live smoke check (`docs/smoke-test.md`).
+- Upload `release/*.zip` (or GitHub Release zips) to Chrome Web Store / Edge Add-ons / Firefox AMO (and Xcode-sign Safari if desired); live smoke check (`docs/smoke-test.md`).

@@ -117,6 +117,10 @@
       "modelLabel": [
         "[data-test-id='bard-mode-menu-button']"
       ],
+      "turnChrome": [
+        "model-thoughts",
+        "[class*='thoughts-content']"
+      ],
       "dropZone": [
         "rich-textarea",
         "main"

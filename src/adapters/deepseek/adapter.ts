@@ -1,6 +1,6 @@
 import { BaseAdapter } from '@adapters/base-adapter';
 import { extractMarkdown } from '@adapters/dom-markdown';
-import { assignRoles, findComposer, findTurns } from '@adapters/generic/detect';
+import { findComposer, findTurns } from '@adapters/generic/detect';
 import type { AdapterCapabilities, ReadOptions } from '@adapters/types';
 import { resolveSelector, safeMatches } from '@data/config/selector-config';
 import { createConversation, type BridgeConversation, type ChatMessage } from '@domain/conversation/schema';
@@ -43,29 +43,20 @@ export class DeepSeekAdapter extends BaseAdapter {
     const assistantSelectors = this.selectors['assistantContent'] ?? [];
     const selectorTurns = super.locateTurns();
 
-    let messages: ChatMessage[];
-    if (selectorTurns.length > 0) {
-      messages = (
-        await this.readTurns(options, (container) => {
-          const cleaned = this.stripChrome(container);
-          const assistantRoot = resolveSelector(cleaned, assistantSelectors)?.element;
-          const isUser =
-            !assistantRoot && userSelectors.some((selector) => safeMatches(container, selector));
-          const role = isUser ? ('user' as const) : ('assistant' as const);
-          const content = extractMarkdown(assistantRoot ?? cleaned);
-          return { role, content, attachmentRefs: [] };
-        })
-      ).map((turn, index) => ({ ...turn, index }));
-    } else {
-      const heuristicTurns = findTurns(document);
-      const roles = assignRoles(heuristicTurns);
-      messages = heuristicTurns.map((el, index) => ({
-        role: roles[index] ?? 'assistant',
-        content: extractMarkdown(this.stripChrome(el)),
-        index,
-        attachmentRefs: [],
-      }));
-    }
+    const messages: ChatMessage[] =
+      selectorTurns.length > 0
+        ? (
+            await this.readTurns(options, (container) => {
+              const cleaned = this.stripChrome(container);
+              const assistantRoot = resolveSelector(cleaned, assistantSelectors)?.element;
+              const isUser =
+                !assistantRoot && userSelectors.some((selector) => safeMatches(container, selector));
+              const role = isUser ? ('user' as const) : ('assistant' as const);
+              const content = extractMarkdown(assistantRoot ?? cleaned);
+              return { role, content, attachmentRefs: [] };
+            })
+          ).map((turn, index) => ({ ...turn, index }))
+        : this.readHeuristicTurns((el) => this.stripChrome(el));
 
     return createConversation({
       id: this.conversationId(),

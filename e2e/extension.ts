@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test as base, chromium, type BrowserContext, type Locator } from '@playwright/test';
+import { test as base, chromium, expect, type BrowserContext, type Locator } from '@playwright/test';
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -114,7 +114,7 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string }
   },
 });
 
-export { expect } from '@playwright/test';
+export { expect };
 
 /**
  * Opens the fork dialog from the floating handle over `message`.
@@ -127,7 +127,11 @@ export { expect } from '@playwright/test';
  */
 export async function forkFrom(message: Locator): Promise<void> {
   const page = message.page();
-  await page.mouse.move(0, 0);
-  await message.hover();
-  await page.locator('#ulb-fork-button-host #fork').click();
+  const handle = page.locator('#ulb-fork-button-host #fork');
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await message.hover();
+    await expect(handle).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
+  await handle.click();
 }

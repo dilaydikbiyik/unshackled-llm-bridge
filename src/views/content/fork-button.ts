@@ -183,8 +183,26 @@ export function mountForkButtons(options: ForkButtonOptions): () => void {
     if (currentNode && button.style.display === 'block') place(currentNode);
   };
 
-  const onPointerOut = () => {
+  const onPointerOut = (event: Event) => {
+    const target = event.target as Node | null;
+    // `pointerleave` with capture fires for every inner descendant; only
+    // schedule hiding when leaving the active message or the document itself.
+    if (
+      target &&
+      currentNode &&
+      target !== currentNode &&
+      target !== document &&
+      target !== document.documentElement
+    ) {
+      return;
+    }
+    clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
+      try {
+        if (button.matches(':hover')) return;
+      } catch {
+        // happy-dom/older engines without :hover support fall through safely.
+      }
       button.style.display = 'none';
     }, HIDE_DELAY_MS);
   };

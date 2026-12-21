@@ -358,6 +358,23 @@ describe('fork button', () => {
   it('hides after the pointer leaves, unless it moves onto the button', () => {
     vi.useFakeTimers();
     const { button } = setup();
+    const m0 = document.getElementById('m0')!;
+    m0.innerHTML = '<p id="inner">first</p>';
+    m0.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    // Leaving an inner child inside the same message must NOT hide the handle.
+    document.getElementById('inner')!.dispatchEvent(new Event('pointerleave', { bubbles: false }));
+    vi.advanceTimersByTime(HIDE_DELAY_MS + 10);
+    expect(button.style.display).toBe('block');
+    // Leaving the message itself schedules hiding (cancelling any prior timer).
+    m0.dispatchEvent(new Event('pointerleave', { bubbles: false }));
+    vi.advanceTimersByTime(HIDE_DELAY_MS + 10);
+    expect(button.style.display).toBe('none');
+    vi.useRealTimers();
+  });
+
+  it('keeps the button visible when moving directly onto it', () => {
+    vi.useFakeTimers();
+    const { button } = setup();
     document.getElementById('m0')!.dispatchEvent(new Event('pointerover', { bubbles: true }));
     document.getElementById('m0')!.dispatchEvent(new Event('pointerleave'));
     button.dispatchEvent(new Event('mouseenter'));
