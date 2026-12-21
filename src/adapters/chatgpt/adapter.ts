@@ -82,6 +82,22 @@ export class ChatGptAdapter extends BaseAdapter {
         : null) ??
       roleEl ??
       container;
-    return { role, content: extractMarkdown(contentEl), attachmentRefs: [] };
+    const canvasCards = contentEl.querySelectorAll('[data-testid*="canvas"], [class*="canvas-card"]');
+    if (canvasCards.length === 0) {
+      return { role, content: extractMarkdown(contentEl), attachmentRefs: [] };
+    }
+    const clone = contentEl.cloneNode(true) as Element;
+    clone.querySelectorAll('[data-testid*="canvas"], [class*="canvas-card"]').forEach((card) => {
+      const title =
+        card.querySelector('h1, h2, h3, h4, [data-testid*="title"]')?.textContent?.trim() ||
+        card.getAttribute('aria-label')?.trim() ||
+        '';
+      const marker =
+        title && title.length <= 80
+          ? `\n\n[canvas from ChatGPT: ${title} — not transferred]\n\n`
+          : '\n\n[canvas from ChatGPT — not transferred]\n\n';
+      card.replaceWith(document.createTextNode(marker));
+    });
+    return { role, content: extractMarkdown(clone), attachmentRefs: [] };
   }
 }

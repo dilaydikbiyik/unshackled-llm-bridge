@@ -523,6 +523,53 @@ describe('bridge security hardening', () => {
       });
       expect(badSwitch.exitCode).toBe(1);
       expect(badSwitch.stderr).toContain('Unknown source agent');
+
+      // One-command `ulb init` auto-detects installed MCP clients + browsers.
+      const initHome = join(root, 'init-home');
+      mkdirSync(join(initHome, '.gemini'), { recursive: true });
+      mkdirSync(join(initHome, '.codex'), { recursive: true });
+      mkdirSync(join(initHome, '.cursor'), { recursive: true });
+      const initRes = runCli(['init', '--extension-id', 'd'.repeat(32)], {
+        store,
+        homeDir: initHome,
+        mcpScriptPath: '/abs/mcp.mjs',
+      });
+      expect(initRes.exitCode).toBe(0);
+      expect(initRes.stdout).toContain('antigravity');
+      expect(initRes.stdout).toContain('codex');
+      expect(initRes.stdout).toContain('cursor');
+      expect(initRes.stdout).toContain('chrome');
+
+      // Antigravity session inference: infers workspace cwd from tool_calls and title from brain artifact.
+      const brainDir = join(initHome, '.gemini', 'antigravity', 'brain', 'conv-inferred');
+      mkdirSync(join(brainDir, '.system_generated', 'logs'), { recursive: true });
+      writeFileSync(join(brainDir, 'implementation_plan.md'), '# Automated Literature Review Plan\n\nDetails.\n');
+      writeFileSync(
+        join(brainDir, '.system_generated', 'logs', 'transcript.jsonl'),
+        [
+          JSON.stringify({
+            type: 'USER_INPUT',
+            source: 'USER_EXPLICIT',
+            content: '<USER_REQUEST>\ncontinue\n</USER_REQUEST>',
+            created_at: '2026-12-21T11:00:00Z',
+          }),
+          JSON.stringify({
+            type: 'PLANNER_RESPONSE',
+            tool_calls: [
+              { name: 'read_file', args: { Path: '/Users/me/work/unshackled-llm-bridge/src/a.ts' } },
+              { name: 'read_file', args: { Path: '/Users/me/work/unshackled-llm-bridge/package.json' } },
+            ],
+            response: 'Continuing work on bridge.',
+            created_at: '2026-12-21T11:01:00Z',
+          }),
+        ].join('\n') + '\n',
+      );
+      const inferred = handleNativeMessage({ type: 'session/list' }, store, '1.3.0', undefined, {
+        homeDir: initHome,
+      });
+      expect(inferred.ok).toBe(true);
+      expect(inferred.sessions?.[0]?.cwd).toBe('/Users/me/work/unshackled-llm-bridge');
+      expect(inferred.sessions?.[0]?.preview).toBe('Automated Literature Review Plan');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

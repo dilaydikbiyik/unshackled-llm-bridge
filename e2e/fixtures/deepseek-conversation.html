@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- Mirrors chat.deepseek.com conversation markup with R1 thinking block (config v13). -->
+<html lang="en">
+  <head><meta charset="utf-8" /><title>DeepSeek conversation (fixture)</title></head>
+  <body>
+    <a href="/">New chat</a>
+    <main>
+      <div class="ds-message" data-um-id="u1">
+        <div class="ds-message-content">Compare Redis and Postgres for session caching.</div>
+      </div>
+      <div class="ds-message" data-um-id="a1">
+        <div class="ds-think-content">Internal R1 scratchpad reasoning that must be stripped.</div>
+        <div class="ds-message-content">
+          <div class="ds-markdown">
+            <p>Use <strong>Redis</strong> for sub-millisecond reads, or Postgres UNLOGGED tables if you want one fewer dependency.</p>
+            <pre><code class="language-sql">CREATE UNLOGGED TABLE sessions (id text primary key);</code></pre>
+          </div>
+        </div>
+      </div>
+      <form>
+        <textarea id="chat-input" placeholder="Message DeepSeek"></textarea>
+        <div role="button" aria-disabled="false">Send</div>
+      </form>
+    </main>
+  </body>
+</html>

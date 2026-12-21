@@ -32,6 +32,8 @@ function pageFor(url: URL): string | null {
       return url.pathname.startsWith('/chat/') ? 'claude-conversation.html' : 'claude-new.html';
     case 'gemini.google.com':
       return url.pathname.startsWith('/app/actions-') ? 'gemini-actions.html' : 'gemini-new.html';
+    case 'chat.deepseek.com':
+      return 'deepseek-conversation.html';
     default:
       return null;
   }
@@ -48,7 +50,7 @@ async function routePlatforms(context: BrowserContext): Promise<void> {
       ? route.fulfill({ status: 200, contentType: 'text/html', body: fixture('generic-chat.html') })
       : route.fulfill({ status: 204, body: '' }),
   );
-  for (const host of ['chatgpt.com', 'claude.ai', 'gemini.google.com']) {
+  for (const host of ['chatgpt.com', 'claude.ai', 'gemini.google.com', 'chat.deepseek.com']) {
     await context.route(`https://${host}/**`, (route) => {
       const url = new URL(route.request().url());
       const page = route.request().resourceType() === 'document' ? pageFor(url) : null;

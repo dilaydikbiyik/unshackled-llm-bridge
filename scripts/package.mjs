@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds the zip the Chrome Web Store takes.
+ * Builds clean, store-ready release zips for all browser families:
+ *   - release/unshackled-llm-bridge-chromium-<ver>.zip (Chrome, Edge, Yandex, Brave, Arc, Opera)
+ *   - release/unshackled-llm-bridge-firefox-<ver>.zip  (Firefox 128+ AMO)
+ *   - release/unshackled-llm-bridge-safari-<ver>.zip   (Safari WebExtension source for Xcode)
  *
- * Packaging by hand is how a stale dist/, a stray source map or a version that
- * disagrees with package.json ends up uploaded — none of which are visible in
- * the zip until a reviewer rejects it. This refuses rather than guesses.
+ * Refuses to package stale builds, version mismatches, source maps, or
+ * unreachable optional-host web_accessible_resources.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -28,11 +30,6 @@ if (manifest.version !== pkg.version) {
   fail(`dist/manifest.json is version ${manifest.version}, package.json is ${pkg.version} — rebuild.`);
 }
 
-// A content script that cannot load on the sites a user adds is an extension
-// whose headline feature does nothing — and nothing at runtime says so: Chrome
-// logs "Denying load of …" into a console nobody reads. The bundler decides
-// which origins those modules are open to, so a bundler upgrade could quietly
-// undo scripts/patch-manifest.mjs. Refuse to package that.
 const optionalHosts = manifest.optional_host_permissions ?? [];
 const reachable = new Set((manifest.web_accessible_resources ?? []).flatMap((entry) => entry.matches ?? []));
 const unreachable = optionalHosts.filter((host) => !reachable.has(host));
@@ -40,18 +37,26 @@ if (unreachable.length > 0) {
   fail(`the content script cannot load on sites users add: ${unreachable.join(', ')} — run npm run build`);
 }
 
-// A source map in the package ships the whole source to every user and bloats
-// the upload; the store does not want it and neither do we.
 const maps = execFileSync('find', [dist, '-name', '*.map']).toString().trim();
 if (maps) fail(`source maps in dist/:\n${maps}`);
 
-mkdirSync(out, { recursive: true });
-const zip = join(out, `unshackled-llm-bridge-${pkg.version}.zip`);
-rmSync(zip, { force: true });
-// -X leaves out the extra file attributes that make zips differ between
-// machines for no reason.
-execFileSync('zip', ['-qrX', zip, '.'], { cwd: dist });
+// Ensure dist-firefox/ and dist-safari/ are freshly generated from dist/.
+execFileSync(process.execPath, [join(root, 'scripts', 'build-browsers.mjs'), 'all'], {
+  stdio: 'inherit',
+});
 
-const size = execFileSync('du', ['-h', zip]).toString().split('\t')[0];
-console.log(`✓ ${zip} (${size})`);
-console.log(`  version ${pkg.version}, from dist/ built at ${manifest.version}`);
+mkdirSync(out, { recursive: true });
+
+const bundles = [
+  { name: 'chromium', dir: dist },
+  { name: 'firefox', dir: join(root, 'dist-firefox') },
+  { name: 'safari', dir: join(root, 'dist-safari') },
+];
+
+for (const bundle of bundles) {
+  const zip = join(out, `unshackled-llm-bridge-${bundle.name}-${pkg.version}.zip`);
+  rmSync(zip, { force: true });
+  execFileSync('zip', ['-qrX', zip, '.'], { cwd: bundle.dir });
+  const size = execFileSync('du', ['-h', zip]).toString().split('\t')[0];
+  console.log(`✓ ${zip} (${size})`);
+}

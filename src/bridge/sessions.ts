@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { AgentId, WorkspaceSnapshot } from '@domain/bridge/agents';
 import {
   parseAntigravityJsonl,
@@ -72,7 +72,9 @@ export function discoverSessions(options: DiscoverSessionsOptions = {}): Discove
     const userMessages = parsed.conversation.messages.filter((m) => m.role === 'user');
     if (userMessages.length === 0) continue;
     if (options.cwd && parsed.cwd && !parsed.cwd.startsWith(options.cwd)) continue;
-    const preview = pickSessionPreview(userMessages);
+    const artifactTitle =
+      candidate.agent === 'antigravity' ? readBrainArtifactHeading(candidate.filePath) : undefined;
+    const preview = pickSessionPreview(userMessages, artifactTitle ?? parsed.titleHint);
     if (query && !matchesQuery(parsed, preview, query)) continue;
     results.push({
       agent: candidate.agent,
@@ -89,7 +91,7 @@ export function discoverSessions(options: DiscoverSessionsOptions = {}): Discove
   return results;
 }
 
-function pickSessionPreview(userMessages: { content: string }[]): string {
+function pickSessionPreview(userMessages: { content: string }[], titleHint?: string): string {
   const clean = (raw: string) =>
     raw
       .replace(/<pasted_content[^>]*>/g, '')
@@ -97,8 +99,28 @@ function pickSessionPreview(userMessages: { content: string }[]): string {
       .replace(/\s+/g, ' ')
       .trim();
   const cleaned = userMessages.map((m) => clean(m.content)).filter(Boolean);
-  const substantive = cleaned.find((text) => text.length > 14);
-  return (substantive ?? cleaned[0] ?? '').slice(0, 120);
+  const substantive = cleaned.find((text) => text.length > 14 && !/^(continue|devam)\b/i.test(text));
+  if (titleHint && (!substantive || /^continue\b/i.test(cleaned[0] ?? ''))) {
+    return titleHint.slice(0, 120);
+  }
+  return (substantive ?? titleHint ?? cleaned[0] ?? '').slice(0, 120);
+}
+
+/** Reads the first `# Heading` from an Antigravity brain markdown artifact if present. */
+function readBrainArtifactHeading(transcriptPath: string): string | undefined {
+  const brainDir = dirname(dirname(dirname(transcriptPath)));
+  for (const name of ['implementation_plan.md', 'walkthrough.md', 'task.md']) {
+    const file = join(brainDir, name);
+    if (!existsSync(file)) continue;
+    try {
+      const head = readFileSync(file, 'utf8').slice(0, 600);
+      const match = /^#\s+(.+)$/m.exec(head);
+      if (match?.[1]?.trim()) return match[1].trim();
+    } catch {
+      // Ignore unreadable artifact files.
+    }
+  }
+  return undefined;
 }
 
 function matchesQuery(parsed: ParsedAgentSession, preview: string, query: string): boolean {

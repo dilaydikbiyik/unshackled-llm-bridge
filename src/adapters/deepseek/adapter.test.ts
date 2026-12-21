@@ -46,4 +46,35 @@ describe('DeepSeekAdapter', () => {
     await adapter.injectText('Devam edelim');
     expect(document.querySelector<HTMLTextAreaElement>('#chat-input')?.value).toBe('Devam edelim');
   });
+
+  it('self-heals via structural heuristics if DeepSeek DOM class names drift', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div id="drifted-chat">
+          <div class="new-bubble-x">Short question about latency?</div>
+          <div class="new-bubble-y">A much longer detailed technical answer explaining p99 tail latency and queuing theory in distributed systems.</div>
+          <div class="new-bubble-x">Follow-up?</div>
+          <div class="new-bubble-y">Another detailed explanation with concrete benchmarks and caching guidelines for production workloads.</div>
+        </div>
+        <textarea class="new-composer"></textarea>
+      </main>
+    `;
+    document.querySelectorAll<HTMLElement>('#drifted-chat > div, textarea').forEach((el, idx) => {
+      el.getBoundingClientRect = () =>
+        ({ top: idx * 120, bottom: idx * 120 + 80, width: 600, height: 80, left: 20, right: 620, x: 20, y: idx * 120, toJSON: () => ({}) }) as DOMRect;
+    });
+
+    const adapter = new DeepSeekAdapter({
+      composer: ['#nonexistent-composer'],
+      messageContainer: ['.nonexistent-turn'],
+      turnChrome: ['.ds-think-content'],
+    });
+    const conversation = await adapter.readConversation();
+    expect(conversation.messages).toHaveLength(4);
+    expect(conversation.messages[0]).toMatchObject({ role: 'user', content: 'Short question about latency?' });
+    expect(conversation.messages[1]?.role).toBe('assistant');
+
+    await adapter.injectText('Self-healed injection');
+    expect(document.querySelector<HTMLTextAreaElement>('.new-composer')?.value).toBe('Self-healed injection');
+  });
 });

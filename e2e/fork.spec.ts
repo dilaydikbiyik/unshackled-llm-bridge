@@ -181,3 +181,30 @@ test('a second fork does not carry the transcript the first one wrote', async ({
   await expect(dialog.locator('.att')).toHaveCount(0);
   await expect(dialog.locator('#documents')).toHaveCount(0);
 });
+
+test('forks a DeepSeek R1 conversation into Claude, stripping internal thinking blocks', async ({ context }) => {
+  const source = await context.newPage();
+  await source.goto('https://chat.deepseek.com/a/chat/s/e2e-ds-1');
+
+  await forkFrom(source.locator('[data-um-id="a1"]'));
+
+  const dialog = source.locator('#ulb-fork-dialog-host');
+  await dialog.locator('#target').selectOption('claude');
+  await dialog.locator('#delivery').selectOption('inline');
+
+  const preview = dialog.locator('#preview');
+  await expect(preview).toHaveValue(/Compare Redis and Postgres/);
+  await expect(preview).toHaveValue(/\*\*Redis\*\*/);
+  await expect(preview).toHaveValue(/CREATE UNLOGGED TABLE sessions/);
+  await expect(preview).not.toHaveValue(/Internal R1 scratchpad/);
+
+  const [target] = await Promise.all([
+    context.waitForEvent('page'),
+    dialog.locator('#transfer').click(),
+  ]);
+  await arrive(target, 'https://claude.ai/new');
+
+  const composer = target.locator('div.ProseMirror[contenteditable="true"]');
+  await expect(composer).toContainText('Compare Redis and Postgres');
+  await expect(composer).not.toContainText('Internal R1 scratchpad');
+});

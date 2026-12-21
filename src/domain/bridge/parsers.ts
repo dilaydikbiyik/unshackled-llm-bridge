@@ -15,6 +15,8 @@ export interface ParsedAgentSession {
   sessionId: string;
   cwd?: string;
   branch?: string;
+  /** Optional short human title/focus inferred from session metadata or tool calls. */
+  titleHint?: string;
   conversation: BridgeConversation;
 }
 
@@ -210,8 +212,10 @@ function extractCodexContent(raw: unknown): string {
 export function parseAntigravityJsonl(jsonl: string, fallbackId = 'antigravity-session'): ParsedAgentSession {
   const records = parseJsonLines(jsonl);
   const messages: ChatMessage[] = [];
+  const observedPaths: string[] = [];
   let model: string | undefined;
   let createdAt: string | undefined;
+  let titleHint: string | undefined;
 
   for (const rec of records) {
     const ts = asString(rec['created_at']);
@@ -228,6 +232,26 @@ export function parseAntigravityJsonl(jsonl: string, fallbackId = 'antigravity-s
     }
 
     if (type === 'PLANNER_RESPONSE') {
+      const toolCalls = rec['tool_calls'];
+      if (Array.isArray(toolCalls)) {
+        for (const call of toolCalls) {
+          if (!call || typeof call !== 'object') continue;
+          const item = call as RawRecord;
+          const args = item['args'] as RawRecord | undefined;
+          if (!args || typeof args !== 'object') continue;
+          if (!titleHint && item['name'] === 'update_focus') {
+            const rawFocus = asString(args['focus']);
+            if (rawFocus) titleHint = rawFocus.replace(/^"+|"+$/g, '').trim();
+          }
+          for (const key of ['Cwd', 'Path', 'TargetFile']) {
+            const p = asString(args[key]);
+            if (p && p.startsWith('/') && !p.includes('/.gemini/') && !p.includes('/.unshackled/')) {
+              observedPaths.push(p.replace(/^"+|"+$/g, ''));
+            }
+          }
+        }
+      }
+
       const response = asString(rec['response']) ?? asString(rec['content']);
       if (response) {
         pushMerged(messages, 'assistant', response.trim(), ts);
@@ -235,9 +259,13 @@ export function parseAntigravityJsonl(jsonl: string, fallbackId = 'antigravity-s
     }
   }
 
+  const cwd = inferWorkspaceDir(observedPaths);
+
   return {
     agent: 'antigravity',
     sessionId: fallbackId,
+    ...(cwd ? { cwd } : {}),
+    ...(titleHint ? { titleHint } : {}),
     conversation: createConversation({
       id: fallbackId,
       sourcePlatform: 'site:antigravity',
@@ -247,6 +275,36 @@ export function parseAntigravityJsonl(jsonl: string, fallbackId = 'antigravity-s
       attachments: [],
     }),
   };
+}
+
+/**
+ * Infers the workspace root directory from observed file paths in Antigravity
+ * tool calls (e.g. `/Users/me/proj/src/a.ts` & `/Users/me/proj/package.json`
+ * -> `/Users/me/proj`). Returns undefined if paths have no sensible project root.
+ */
+function inferWorkspaceDir(paths: readonly string[]): string | undefined {
+  if (paths.length === 0) return undefined;
+  const dirs = paths.map((p) => {
+    const clean = p.replace(/\/+$/, '');
+    const last = clean.lastIndexOf('/');
+    const tail = clean.slice(last + 1);
+    return tail.includes('.') ? clean.slice(0, last) : clean;
+  });
+  const split = dirs.map((d) => d.split('/').filter(Boolean));
+  const first = split[0];
+  if (!first || first.length < 2) return undefined;
+  let shared = first.length;
+  for (const parts of split.slice(1)) {
+    let i = 0;
+    while (i < shared && i < parts.length && parts[i] === first[i]) i += 1;
+    shared = i;
+  }
+  // Drop trailing `src` / `docs` / `scripts` if all observed calls touched one subfolder.
+  while (shared > 2 && /^(src|docs|scripts|e2e|tests?)$/.test(first[shared - 1] ?? '')) {
+    shared -= 1;
+  }
+  if (shared < 2) return undefined;
+  return `/${first.slice(0, shared).join('/')}`;
 }
 
 function unwrapUserRequest(raw: string): string {

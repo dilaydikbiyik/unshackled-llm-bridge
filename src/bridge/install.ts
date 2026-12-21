@@ -257,3 +257,71 @@ export function installNativeHostManifest(
     ...(cleanId ? { extensionId: cleanId } : {}),
   };
 }
+
+export interface AutoInitResult {
+  mcpInstalled: InstallMcpResult[];
+  nativeHost?: InstallNativeHostResult;
+}
+
+const ALL_MCP_TARGETS: readonly McpInstallTarget[] = [
+  'antigravity',
+  'codex',
+  'claude-desktop',
+  'cursor',
+];
+
+/**
+ * Zero-friction 1-command onboarding (`ulb init`): detects every installed MCP
+ * client on this machine (`antigravity`, `codex`, `claude-desktop`, `cursor`),
+ * registers `unshackled-bridge` in all of them without clobbering existing
+ * servers, and wires Native Messaging for every detected browser when an
+ * extension ID (or Firefox) is available.
+ */
+export function autoInstallBridge(
+  mcpScriptPath: string,
+  nativeHostScriptPath: string,
+  options: {
+    homeDir?: string;
+    vaultRoot?: string;
+    platform?: NodeJS.Platform;
+    nodePath?: string;
+    extensionId?: string;
+  } = {},
+): AutoInitResult {
+  const home = options.homeDir ?? homedir();
+  const platform = options.platform ?? process.platform;
+
+  const detectedMcp = ALL_MCP_TARGETS.filter((target) => {
+    const cfgPath = mcpConfigPathFor(target, { homeDir: home, platform });
+    // Antigravity stores global config in ~/.gemini/config/; detect via ~/.gemini.
+    const probeDir = target === 'antigravity' ? join(home, '.gemini') : dirname(cfgPath);
+    return existsSync(probeDir);
+  });
+
+  const mcpInstalled = detectedMcp.map((target) =>
+    installMcpConfig(target, mcpScriptPath, {
+      homeDir: home,
+      platform,
+      ...(options.nodePath ? { nodePath: options.nodePath } : {}),
+    }),
+  );
+
+  const firefoxRoot = dirname(
+    dirname(nativeHostManifestPath({ homeDir: home, platform, browser: 'firefox' })),
+  );
+  const shouldInstallNative = Boolean(options.extensionId?.trim()) || existsSync(firefoxRoot);
+  const nativeHost = shouldInstallNative
+    ? installNativeHostManifest(options.extensionId, nativeHostScriptPath, {
+        homeDir: home,
+        ...(options.vaultRoot ? { vaultRoot: options.vaultRoot } : {}),
+        platform,
+        ...(options.nodePath ? { nodePath: options.nodePath } : {}),
+        browser: 'all',
+      })
+    : undefined;
+
+  return {
+    mcpInstalled,
+    ...(nativeHost ? { nativeHost } : {}),
+  };
+}

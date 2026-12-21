@@ -403,4 +403,23 @@ describe('ChatGptAdapter.locateActionBar — prompt and reply in one block', () 
       null,
     ]);
   });
+
+  it('replaces ChatGPT Canvas cards with a clear titled marker', async () => {
+    document.body.innerHTML = `
+      <main>
+        <div data-content-search-unit-key="fallback-turn-0:0:user">
+          <div data-user-message-bubble="true">Draft a spec</div>
+        </div>
+        <div data-content-search-unit-key="fallback-turn-0:1:assistant">
+          <div class="DilResponseRoot-x">
+            <p>Opened in canvas:</p>
+            <div data-testid="canvas-card"><h4>API Specification v2</h4><button>Edit</button></div>
+          </div>
+        </div>
+      </main>`;
+    const conversation = await new ChatGptAdapter(selectors).readConversation();
+    expect(conversation.messages[1]?.content).toContain(
+      '[canvas from ChatGPT: API Specification v2 — not transferred]',
+    );
+  });
 });

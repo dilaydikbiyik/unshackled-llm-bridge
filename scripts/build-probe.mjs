@@ -19,7 +19,12 @@ import { readFileSync } from 'node:fs';
 const config = JSON.parse(readFileSync(new URL('../config/selectors.json', import.meta.url)));
 
 const probe = (cfg) => {
-  const HOSTS = { 'chatgpt.com': 'chatgpt', 'claude.ai': 'claude', 'gemini.google.com': 'gemini' };
+  const HOSTS = {
+    'chatgpt.com': 'chatgpt',
+    'claude.ai': 'claude',
+    'gemini.google.com': 'gemini',
+    'chat.deepseek.com': 'deepseek',
+  };
   const platform = Object.entries(HOSTS).find(
     ([host]) => location.hostname === host || location.hostname.endsWith(`.${host}`),
   )?.[1];

@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] — 2026-12-21
+
+### Added
+- **One-command local setup (`ulb init`).** Auto-detects installed MCP clients (Antigravity, Codex,
+  Claude Desktop, Cursor) and installs `unshackled-bridge` + multi-browser Native Messaging in a
+  single command (`autoInstallBridge` in `src/bridge/install.ts`).
+- **Multi-browser store packager (`scripts/package.mjs`).** `npm run package` outputs validated,
+  source-map-free zips for Chromium (`Chrome`/`Edge`/`Yandex`/`Brave`/`Opera`), Firefox (`AMO`),
+  and Safari (`Xcode`) in `release/`.
+- **DeepSeek R1 end-to-end Playwright test** (`e2e/fork.spec.ts`,
+  `e2e/fixtures/deepseek-conversation.html`) and DeepSeek support in `npm run probe`.
+
+### Changed
+- **Antigravity session titles & project detection.** Infers workspace `cwd` from tool-call paths
+  and reads brain markdown artifact headings / `update_focus` hints so sessions display meaningful
+  project titles instead of bare `"continue"`.
+- **ChatGPT Canvas cards & DeepSeek self-healing.** Replaces ChatGPT Canvas cards with titled
+  `[canvas from ChatGPT: <title> — not transferred]` markers; DeepSeek adapter falls back to
+  structural heuristics (`findTurns` / `findComposer`) if DOM selectors drift while `healthCheck`
+  continues to report the drift honestly.
+
 ## [1.3.0] — 2026-12-21
 
 ### Added

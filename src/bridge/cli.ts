@@ -4,6 +4,7 @@ import type { SkillOrigin } from '@domain/bridge/skills';
 import { distilMemory, draftProfileText } from '@domain/memory/distil';
 import { asBridgeTarget, isSessionAgent, packSessionCapsule } from './handoff';
 import {
+  autoInstallBridge,
   installMcpConfig,
   installNativeHostManifest,
   isNativeHostBrowser,
@@ -80,6 +81,43 @@ export function runCli(argv: readonly string[], partialCtx: Partial<CliContext> 
 
     case 'setup':
       return { exitCode: 0, stdout: setupInstructions(ctx.mcpScriptPath), stderr: '' };
+
+    case 'init': {
+      const extId = strFlag(flags, 'extension-id') ?? pos[1];
+      const hostScript =
+        ctx.nativeHostScriptPath ?? ctx.mcpScriptPath.replace(/mcp\.mjs$/, 'native-host.mjs');
+      try {
+        const res = autoInstallBridge(ctx.mcpScriptPath, hostScript, {
+          ...(ctx.homeDir ? { homeDir: ctx.homeDir } : {}),
+          vaultRoot: ctx.store.root,
+          ...(extId ? { extensionId: extId } : {}),
+        });
+        const lines: string[] = ['Unshackled LLM Bridge — local setup summary:'];
+        if (res.mcpInstalled.length > 0) {
+          for (const item of res.mcpInstalled) {
+            lines.push(`  ✓ MCP installed for ${item.target}: ${item.configPath}`);
+          }
+        } else {
+          lines.push('  • No local MCP clients detected (~/.gemini, ~/.codex, Claude Desktop, ~/.cursor).');
+        }
+        if (res.nativeHost) {
+          lines.push(
+            `  ✓ Browser Native Messaging installed for: ${res.nativeHost.browsers.join(', ')}`,
+          );
+        } else {
+          lines.push(
+            '  • Browser Native Messaging skipped (pass --extension-id <32-char-id> to connect Chrome/Edge/Yandex/Brave/Arc).',
+          );
+        }
+        return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
+      } catch (error) {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `${error instanceof Error ? error.message : String(error)}\n`,
+        };
+      }
+    }
 
     case 'install-mcp': {
       const targetArg = strFlag(flags, 'target') ?? pos[1];
@@ -373,7 +411,8 @@ node dist-bridge/ulb.mjs install-native-host --extension-id <your-32-char-chrome
 const HELP_TEXT = `ulb — Unshackled LLM Bridge (Web <-> Local Agent CLI + MCP server)
 
 Commands:
-  ulb setup                                   Print MCP & Native Messaging setup instructions
+  ulb init [--extension-id <id>]              Auto-detect and configure all installed MCP agents & browsers in 1 step
+  ulb setup                                   Print manual MCP & Native Messaging setup instructions
   ulb install-mcp --target <agent>            Install MCP config for antigravity, codex, claude-desktop, or cursor
   ulb install-native-host [--extension-id <id>] [--browser <all|chrome|edge|yandex|brave|arc|firefox>]
                                               Install Native Messaging host for Chrome, Edge, Yandex, Brave, Arc, Firefox
