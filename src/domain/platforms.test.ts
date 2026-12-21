@@ -16,6 +16,7 @@ describe('platform detection', () => {
     expect(detectPlatform('chatgpt.com')).toBe('chatgpt');
     expect(detectPlatform('claude.ai')).toBe('claude');
     expect(detectPlatform('gemini.google.com')).toBe('gemini');
+    expect(detectPlatform('chat.deepseek.com')).toBe('deepseek');
   });
 
   it('accepts subdomains of a supported host', () => {

@@ -4,6 +4,7 @@ import selectorConfig from '../../config/selectors.json';
 import type { SelectorConfig } from '@data/config/selector-config';
 import { ChatGptAdapter } from './chatgpt/adapter';
 import { ClaudeAdapter } from './claude/adapter';
+import { DeepSeekAdapter } from './deepseek/adapter';
 import { GeminiAdapter } from './gemini/adapter';
 import { GenericAdapter } from './generic/adapter';
 import { createAdapter } from './registry';
@@ -20,6 +21,7 @@ describe('createAdapter', () => {
     expect(createAdapter('chatgpt', config)).toBeInstanceOf(ChatGptAdapter);
     expect(createAdapter('claude', config)).toBeInstanceOf(ClaudeAdapter);
     expect(createAdapter('gemini', config)).toBeInstanceOf(GeminiAdapter);
+    expect(createAdapter('deepseek', config)).toBeInstanceOf(DeepSeekAdapter);
   });
 
   it('reads a site the user added with the generic adapter', () => {

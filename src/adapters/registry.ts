@@ -2,12 +2,13 @@ import type { SelectorConfig } from '@data/config/selector-config';
 import type { PlatformId } from '@domain/platforms';
 import { ChatGptAdapter } from './chatgpt/adapter';
 import { ClaudeAdapter } from './claude/adapter';
+import { DeepSeekAdapter } from './deepseek/adapter';
 import { GeminiAdapter } from './gemini/adapter';
 import { GenericAdapter } from './generic/adapter';
 import type { PlatformAdapter } from './types';
 
 /**
- * Three platforms have adapters written against maintained selectors. Every
+ * Four platforms have adapters written against maintained selectors. Every
  * other site — anything the user adds — is read by the generic adapter, which
  * needs no selectors at all. A site the extension has never seen is therefore
  * not a missing case here; it is the default case.
@@ -21,6 +22,8 @@ export function createAdapter(platform: PlatformId, config: SelectorConfig): Pla
       return new ClaudeAdapter(selectors);
     case 'gemini':
       return new GeminiAdapter(selectors);
+    case 'deepseek':
+      return new DeepSeekAdapter(selectors);
     default:
       return new GenericAdapter(platform, selectors);
   }

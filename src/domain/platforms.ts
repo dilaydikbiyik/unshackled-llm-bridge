@@ -8,7 +8,7 @@
  * Claude and Gemini" is a fact about the default configuration rather than a
  * limit of the design.
  */
-export const BUILT_IN_PLATFORM_IDS = ['chatgpt', 'claude', 'gemini'] as const;
+export const BUILT_IN_PLATFORM_IDS = ['chatgpt', 'claude', 'gemini', 'deepseek'] as const;
 export type BuiltInPlatformId = (typeof BUILT_IN_PLATFORM_IDS)[number];
 
 /** A site the user taught the extension about. Prefixed so ids cannot collide. */
@@ -50,6 +50,13 @@ const BUILT_INS: Record<BuiltInPlatformId, PlatformInfo> = {
     label: 'Gemini',
     hosts: ['gemini.google.com'],
     newChatUrl: 'https://gemini.google.com/app',
+    acceptsFileUpload: true,
+  },
+  deepseek: {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    hosts: ['chat.deepseek.com'],
+    newChatUrl: 'https://chat.deepseek.com/',
     acceptsFileUpload: true,
   },
 };

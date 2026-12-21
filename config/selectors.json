@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "minExtensionVersion": "0.0.1",
   "platforms": {
     "chatgpt": {
@@ -119,6 +119,45 @@
       ],
       "dropZone": [
         "rich-textarea",
+        "main"
+      ]
+    },
+    "deepseek": {
+      "composer": [
+        "textarea#chat-input",
+        "textarea[placeholder]",
+        "div[contenteditable='true']"
+      ],
+      "sendButton": [
+        "div[role='button'][aria-disabled='false']",
+        "button[type='submit']",
+        "button[aria-label*='Send' i]"
+      ],
+      "messageContainer": [
+        "[data-um-id]",
+        ".ds-message",
+        "div[class*='message-item']"
+      ],
+      "userMessage": [
+        "[data-um-id]:not(:has(.ds-markdown))",
+        ".ds-message:not(:has(.ds-markdown))",
+        "[data-role='user']"
+      ],
+      "assistantContent": [
+        ".ds-markdown",
+        "[class*='ds-markdown']"
+      ],
+      "newChatButton": [
+        "a[href='/']",
+        "button[aria-label*='New' i]"
+      ],
+      "turnChrome": [
+        ".ds-think-content",
+        "[class*='thinking']",
+        "[class*='action-bar']"
+      ],
+      "dropZone": [
+        "form",
         "main"
       ]
     }

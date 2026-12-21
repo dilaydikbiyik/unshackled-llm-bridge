@@ -16,6 +16,7 @@ const PLATFORM_HOSTS = [
   'https://chatgpt.com/*',
   'https://claude.ai/*',
   'https://gemini.google.com/*',
+  'https://chat.deepseek.com/*',
 ];
 
 const ICONS = {
@@ -36,6 +37,7 @@ export default defineManifest({
   // and give it no way to open its own interface.
   minimum_chrome_version: '116',
   permissions: ['storage', 'sidePanel', 'tabs', 'scripting'],
+  optional_permissions: ['nativeMessaging'],
   host_permissions: PLATFORM_HOSTS,
   // Local model UIs speak http and live on a port; Chrome's patterns ignore
   // ports, so one localhost entry covers 11434, 3000, 1234 and the rest.
