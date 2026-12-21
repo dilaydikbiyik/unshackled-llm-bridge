@@ -37,6 +37,11 @@ export interface ForkDialogOptions {
    * a name to show.
    */
   compact?: { languageLabel: string };
+  /**
+   * True when Chrome's on-device Summarizer API is available, unlocking
+   * summary mode locally even without an Anthropic API key.
+   */
+  onDeviceSummary?: boolean;
   /** Injected by the controller — the view never builds packages itself. */
   buildPackage: TransferPackageBuilder;
   /** Precomputed by the controller so the view holds no sizing policy. */
@@ -63,6 +68,19 @@ export interface ForkDialogOptions {
     /** Set when the package is going back to the conversation it came from. */
     returnUrl?: string;
     attachmentIds: string[];
+  }) => Promise<void>;
+  /**
+   * Local desktop apps and coding agents (e.g. Antigravity, ChatGPT Desktop,
+   * Claude Desktop, Codex) listed right inside the target selector.
+   */
+  localTargets?: readonly { id: string; label: string; formatTarget: PlatformId }[];
+  /** Launches a selected local app/agent directly when the user clicks Transfer. */
+  onLaunchLocalTarget?: (result: {
+    agentId: string;
+    label: string;
+    text: string;
+    scope: TransferScope;
+    personaText?: string;
   }) => Promise<void>;
 }
 
@@ -94,6 +112,7 @@ const STYLES = html`<style>
   .checks { display: flex; flex-direction: column; gap: 6px; }
   .check { display: flex; gap: 7px; align-items: flex-start; font-weight: 400; }
   .warn { padding: 8px 10px; border-radius: 8px; font-size: 12px; background: #FAEEDA; color: #854F0B; }
+  .ok { background: #EAF6EE; color: #1E6B3A; }
   .err { background: #FCEBEB; color: #A32D2D; }
   .muted { opacity: 0.7; font-size: 12px; }
   .add-doc { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12px; font-weight: 500; }
@@ -118,7 +137,10 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
   const { conversation, settings, attachments } = options;
   const lang: Lang = settings.language;
   const persona = activePersona(settings);
-  const canSummarize = settings.anthropicApiKey.length > 0;
+  const hasApiKey = settings.anthropicApiKey.length > 0;
+  const canSummarize = hasApiKey || Boolean(options.onDeviceSummary);
+  const summaryLabel =
+    !hasApiKey && options.onDeviceSummary ? t(lang, 'forkModeSummaryLocal') : t(lang, 'forkModeSummary');
   const targets = knownPlatforms()
     .map((site) => site.id)
     .filter((p) => p !== conversation.sourcePlatform);
@@ -130,6 +152,7 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
 
   const state = {
     target: (options.origin ? options.origin.platform : targets[0]) as PlatformId,
+    localTarget: null as { id: string; label: string; formatTarget: PlatformId } | null,
     returning: options.origin !== undefined,
     // Whole conversation by default: moving a chat is the common case, and
     // forking one message was never worth opening a dialog for.
@@ -177,6 +200,13 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
                 ⤺ ${t(lang, 'forkReturnTo').replace('{name}', options.origin.label)}
               </option>`}
               ${targets.map((p) => html`<option value="${p}">${platformLabel(p)}</option>`)}
+              ${options.localTargets &&
+              options.localTargets.length > 0 &&
+              html`<optgroup label="${t(lang, 'forkLocalGroup')}">
+                ${options.localTargets.map(
+                  (local) => html`<option value="agent:${local.id}">${local.label}</option>`,
+                )}
+              </optgroup>`}
             </select>
             ${options.origin && html`<span class="muted">${t(lang, 'forkReturnHint')}</span>`}
           </div>
@@ -205,9 +235,11 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
             <label for="mode">${t(lang, 'forkMode')}</label>
             <select id="mode">
               <option value="full">${t(lang, 'forkModeFull')}</option>
-              <option value="trimmed">${t(lang, 'forkModeTrimmed')}</option>
+              <option value="trimmed" id="mode-trimmed" ${options.showLengthWarning ? '' : 'disabled'}>
+                ${options.showLengthWarning ? t(lang, 'forkModeTrimmed') : t(lang, 'forkModeTrimmedFits')}
+              </option>
               <option value="summary" ${canSummarize ? '' : 'disabled'}>
-                ${t(lang, 'forkModeSummary')}
+                ${summaryLabel}
               </option>
             </select>
           </div>
@@ -289,15 +321,17 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
    */
   function refreshScopes(): void {
     const counts = options.scopeCounts(state.target);
+    // Local apps & agents do not share a web platform's relay cursor.
+    const sinceCount = state.localTarget ? 0 : counts.sinceLast;
     const since = $<HTMLOptionElement>('scope-since');
-    since.hidden = counts.sinceLast === 0;
-    since.disabled = counts.sinceLast === 0;
-    since.textContent = `${t(lang, 'forkScopeSinceLast')} (${String(counts.sinceLast)})`;
+    since.hidden = sinceCount === 0;
+    since.disabled = sinceCount === 0;
+    since.textContent = `${t(lang, 'forkScopeSinceLast')} (${String(sinceCount)})`;
     $('scope-whole').textContent = `${t(lang, 'forkScopeWhole')} (${String(counts.whole)})`;
     $('scope-upto').textContent = `${t(lang, 'forkScopeUpTo')} (${String(counts.upToMessage)})`;
 
     // The chosen scope may have just become meaningless for this target.
-    if (state.scope === 'sinceLast' && counts.sinceLast === 0) state.scope = 'whole';
+    if (state.scope === 'sinceLast' && sinceCount === 0) state.scope = 'whole';
     $<HTMLSelectElement>('scope').value = state.scope;
   }
 
@@ -389,6 +423,7 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
   }
 
   const deliverySelect = $<HTMLSelectElement>('delivery');
+  let preferredWebDelivery: TransferDelivery = state.delivery;
   // The opening state has to be shown, not only held: a target that takes no
   // uploads starts on inline delivery, and a select still reading "attached as
   // a file" would promise something the transfer is not doing.
@@ -396,25 +431,43 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
   deliverySelect.disabled = !platformInfo(state.target).acceptsFileUpload;
   $<HTMLSelectElement>('target').addEventListener('change', (event) => {
     const value = (event.target as HTMLSelectElement).value;
+    if (value.startsWith('agent:')) {
+      const id = value.slice('agent:'.length);
+      const local = options.localTargets?.find((item) => item.id === id) ?? null;
+      state.localTarget = local;
+      state.returning = false;
+      if (local) state.target = local.formatTarget;
+      deliverySelect.disabled = true;
+      state.delivery = 'inline';
+      deliverySelect.value = 'inline';
+      void rebuild();
+      return;
+    }
+    state.localTarget = null;
     state.returning = value === RETURN_TARGET;
     state.target = state.returning
       ? (options.origin?.platform as PlatformId)
       : (value as PlatformId);
-    // A target that takes no uploads cannot receive the context as a file.
+    // A target that takes no uploads cannot receive the context as a file;
+    // switching back to one that does restores the user's web delivery choice.
     const canAttach = platformInfo(state.target).acceptsFileUpload;
     deliverySelect.disabled = !canAttach;
-    if (!canAttach) {
-      state.delivery = 'inline';
-      deliverySelect.value = 'inline';
-    }
+    state.delivery = canAttach ? preferredWebDelivery : 'inline';
+    deliverySelect.value = state.delivery;
     void rebuild();
   });
   $<HTMLSelectElement>('delivery').addEventListener('change', (event) => {
     state.delivery = (event.target as HTMLSelectElement).value as TransferDelivery;
+    if (!state.localTarget) preferredWebDelivery = state.delivery;
     void rebuild();
   });
   $<HTMLSelectElement>('scope').addEventListener('change', (event) => {
     state.scope = (event.target as HTMLSelectElement).value as TransferScope;
+    // Someone explicitly selecting the whole conversation expects nothing elided.
+    if (state.scope === 'whole' && state.mode === 'trimmed') {
+      state.mode = 'full';
+      $<HTMLSelectElement>('mode').value = 'full';
+    }
     void rebuild();
   });
   $<HTMLSelectElement>('mode').addEventListener('change', (event) => {
@@ -473,12 +526,29 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
 
   $<HTMLButtonElement>('cancel').addEventListener('click', close);
   $<HTMLButtonElement>('copy').addEventListener('click', () => {
-    void copyText(state.text).then((ok) => {
+    // When delivery is "attachment", `state.text` is only the short handoff
+    // preamble while the actual conversation lives in `state.contextFile`.
+    // Copying to clipboard must carry the conversation itself, not a stub
+    // promising a file that isn't attached.
+    const clipboardPayload = state.contextFile
+      ? `${state.text}\n\n---\n\n${state.contextFile.text}`
+      : state.text;
+    void copyText(clipboardPayload).then((ok) => {
       if (ok) $<HTMLButtonElement>('copy').textContent = t(lang, 'forkCopied');
     });
   });
   transferButton.addEventListener('click', () => {
     close();
+    if (state.localTarget && options.onLaunchLocalTarget) {
+      void options.onLaunchLocalTarget({
+        agentId: state.localTarget.id,
+        label: state.localTarget.label,
+        text: state.text,
+        scope: state.scope,
+        ...(state.includePersona && persona ? { personaText: persona.text } : {}),
+      });
+      return;
+    }
     void options.onTransfer({
       target: state.target,
       text: state.text,

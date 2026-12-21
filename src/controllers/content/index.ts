@@ -13,6 +13,7 @@ import {
   messagesInScope,
 } from '@controllers/fork';
 import { t, type Lang } from '@shared/i18n';
+import { launchableAgents } from '@domain/bridge/agents';
 import { detectPlatform, platformIds, platformLabel } from '@domain/platforms';
 import { sendToBackground } from '@shared/messages';
 import { isForkCommand } from '@shared/commands';
@@ -26,11 +27,18 @@ import { mountForkButtons } from '@views/content/fork-button';
 import { mountNativeForks } from '@views/content/native-fork';
 import type { DraggedConversation } from '@views/content/drag-out';
 import { openForkDialog } from '@views/content/fork-dialog';
+import { copyText } from '@views/content/shadow-host';
 import { showToast } from '@views/content/toast';
 import { alignCutIndex } from '@domain/conversation/align';
 import type { ExtractedDocument } from '@domain/documents/landmarks';
 import { canExtractText, extractDocument } from '@data/documents/extract';
-import { createTranslation, detectLanguage, translationAvailability } from '@data/language/on-device';
+import {
+  createTranslation,
+  detectLanguage,
+  summarizeOnDevice,
+  summarizerAvailability,
+  translationAvailability,
+} from '@data/language/on-device';
 import { base64ToBytes } from '@shared/base64';
 import type { BridgeConversation } from '@domain/conversation/schema';
 
@@ -206,16 +214,36 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
   const documents = documentLoader();
   // Asked alongside the rest, so a slow answer from the browser's language
   // models never holds the dialog back on its own.
-  const [compact, settings, attachments, origin, relayPoints] = await Promise.all([
-    compactOffer(conversation, language),
-    getSettings(),
-    sendToBackground({
-      type: 'attachment/list',
-      conversationKey: conversationKey(adapter.platform),
-    }),
-    readOrigin(conversationKey(adapter.platform)),
-    readRelayPoints(conversationKey(adapter.platform), platformIds()),
-  ]);
+  const [compact, onDeviceSummaryAvail, settings, attachments, origin, relayPoints, detectedTargetsRes] =
+    await Promise.all([
+      compactOffer(conversation, language),
+      summarizerAvailability(language),
+      getSettings(),
+      sendToBackground({
+        type: 'attachment/list',
+        conversationKey: conversationKey(adapter.platform),
+      }),
+      readOrigin(conversationKey(adapter.platform)),
+      readRelayPoints(conversationKey(adapter.platform), platformIds()),
+      sendToBackground({ type: 'bridge/list-targets' }).catch(() => null),
+    ]);
+  const rawLocalTargets =
+    detectedTargetsRes && detectedTargetsRes.ok
+      ? detectedTargetsRes.targets
+      : launchableAgents().map((a) => ({
+          id: a.id,
+          label: a.label,
+          kind: a.kind ?? 'universal',
+          format: a.format,
+          installed: false,
+        }));
+  const localTargets = rawLocalTargets.map((item) => ({
+    id: item.id,
+    label: item.id === 'clipboard' ? t(settings.language, 'forkLocalUniversal') : item.label,
+    formatTarget: (item.format === 'xml' ? 'claude' : 'chatgpt') as 'claude' | 'chatgpt',
+  }));
+  const useOnDeviceSummary =
+    settings.anthropicApiKey.length === 0 && onDeviceSummaryAvail !== 'unavailable';
 
   openForkDialog({
     conversation,
@@ -231,8 +259,19 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
       relayedThrough: (target) => relayPoints.get(target),
       loadDocuments: documents.load,
       ...(compact ? { compact: compact.context } : {}),
+      ...(useOnDeviceSummary
+        ? {
+            summarize: async (transcript, lang) => {
+              const summary = await summarizeOnDevice(transcript, { outputLanguage: lang });
+              return summary
+                ? { ok: true as const, summary }
+                : { ok: false as const, error: 'on-device-summarizer-failed' };
+            },
+          }
+        : {}),
     }),
     ...(compact ? { compact: { languageLabel: compact.label } } : {}),
+    ...(useOnDeviceSummary ? { onDeviceSummary: true } : {}),
     addDocuments: documents.add,
     // The warning is sized for the default scope, the whole conversation.
     showLengthWarning: exceedsTransferBudget(conversation, messageIndex, 'whole'),
@@ -294,6 +333,28 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
           },
         },
       });
+    },
+    localTargets,
+    onLaunchLocalTarget: async ({ agentId, label, text, scope, personaText }) => {
+      const slice = messagesInScope(conversation, messageIndex, scope);
+      const res = await sendToBackground({
+        type: 'bridge/send-capsule',
+        source: conversation.sourcePlatform,
+        target: agentId,
+        launch: true,
+        text,
+        ...(conversation.model ? { model: conversation.model } : {}),
+        ...(personaText ? { personaText } : {}),
+        messages: slice
+          .filter((m): m is typeof m & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
+          .map((m) => ({ role: m.role, content: m.content })),
+      });
+      if (res.ok && res.launched) {
+        showToast(t(settings.language, 'forkLocalLaunched').replace('{app}', res.appName ?? label));
+        return;
+      }
+      await copyText(text);
+      showToast(t(settings.language, 'forkLocalCopied').replace('{app}', label));
     },
   });
 }

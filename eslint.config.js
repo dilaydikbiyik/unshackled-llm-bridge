@@ -76,6 +76,12 @@ export default tseslint.config(
     'views render and collect input. Take behaviour as an injected callback typed by a @domain contract, and let a controller supply it.',
   ),
 
+  boundary(
+    'bridge',
+    ['@adapters', '@controllers', '@views'],
+    'bridge is the browser-independent Node/MCP/CLI runtime. It shares @domain and @shared only, never DOM adapters or browser UI.',
+  ),
+
   // HTML safety is structural: markup reaches the DOM only through setHtml(),
   // which accepts only SafeHtml built by the escaping `html` tag.
   {
@@ -96,5 +102,5 @@ export default tseslint.config(
     },
   },
 
-  { ignores: ['dist/**', 'node_modules/**', 'e2e/**', 'playwright-report/**', 'test-results/**'] },
+  { ignores: ['dist/**', 'dist-bridge/**', 'node_modules/**', 'e2e/**', 'playwright-report/**', 'test-results/**'] },
 );

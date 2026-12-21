@@ -115,6 +115,43 @@ export interface Failure {
 }
 
 export type SummarizeResponse = { ok: true; summary: string } | Failure;
+export type NativeVaultResponse =
+  | { ok: true; capsuleId: string; title?: string; launched?: boolean; copied?: boolean; appName?: string }
+  | Failure;
+
+export interface VaultCapsuleSummary {
+  id: string;
+  title: string;
+  source: string;
+  target: string | null;
+  createdAt: string;
+  messages: number;
+}
+
+export interface VaultSessionSummary {
+  agent: 'antigravity' | 'codex' | 'claude-code';
+  sessionId: string;
+  updatedAt: string;
+  cwd?: string;
+  messageCount: number;
+  preview: string;
+}
+
+export interface LocalTargetSummary {
+  id: string;
+  label: string;
+  kind: 'desktop-app' | 'cli-agent' | 'universal';
+  format: 'xml' | 'markdown';
+  installed: boolean;
+  detectedAs?: string;
+}
+
+export type VaultListResponse = { ok: true; capsules: VaultCapsuleSummary[] } | Failure;
+export type VaultSessionsResponse = { ok: true; sessions: VaultSessionSummary[] } | Failure;
+export type LocalTargetsResponse = { ok: true; targets: LocalTargetSummary[] } | Failure;
+export type BridgeTransferResponse =
+  | { ok: true; launched?: boolean; copied?: boolean; appName?: string; capsuleId?: string }
+  | Failure;
 
 /**
  * The messaging contract between content scripts, the service worker and the
@@ -151,6 +188,42 @@ export interface MessageContract {
     response: Ack;
   };
   'summarize/run': { request: { transcript: string; language: Lang }; response: SummarizeResponse };
+  'bridge/send-capsule': {
+    request: {
+      source: PlatformId;
+      target?: string;
+      title?: string;
+      model?: string;
+      personaText?: string;
+      text?: string;
+      launch?: boolean;
+      messages: { role: 'user' | 'assistant'; content: string }[];
+    };
+    response: NativeVaultResponse;
+  };
+  'bridge/list-capsules': {
+    request: { limit?: number };
+    response: VaultListResponse;
+  };
+  'bridge/list-sessions': {
+    request: { limit?: number };
+    response: VaultSessionsResponse;
+  };
+  'bridge/list-targets': {
+    request: Record<never, never>;
+    response: LocalTargetsResponse;
+  };
+  'bridge/transfer': {
+    request: {
+      sourceKind: 'session' | 'capsule';
+      sourceAgent?: 'antigravity' | 'codex' | 'claude-code';
+      sessionId?: string;
+      capsuleId?: string;
+      targetKind: 'local' | 'web';
+      target: string;
+    };
+    response: BridgeTransferResponse;
+  };
 }
 
 export type MessageType = keyof MessageContract;

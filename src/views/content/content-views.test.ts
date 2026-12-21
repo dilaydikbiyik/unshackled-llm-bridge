@@ -127,13 +127,17 @@ describe('fork dialog', () => {
 
   it('offers only the other platforms and previews the package for the first one', async () => {
     const { $, root } = open();
-    expect([...root.querySelectorAll('#target option')].map((o) => o.getAttribute('value'))).toEqual(['claude', 'gemini']);
+    expect([...root.querySelectorAll('#target option')].map((o) => o.getAttribute('value'))).toEqual([
+      'claude',
+      'gemini',
+      'deepseek',
+    ]);
     await vi.waitFor(() => expect($<HTMLTextAreaElement>('#preview').value).toBe('package for claude (full)'));
     expect($('#tokens').textContent).toContain('1,234');
   });
 
   it('rebuilds the package when the target or mode changes', async () => {
-    const { $, requests } = open();
+    const { $, requests } = open({ showLengthWarning: true });
     const target = $<HTMLSelectElement>('#target');
     target.value = 'gemini';
     target.dispatchEvent(new Event('change'));
@@ -145,6 +149,19 @@ describe('fork dialog', () => {
     await vi.waitFor(() =>
       expect(requests.at(-1)).toEqual({ target: 'gemini', mode: 'trimmed', scope: 'whole', delivery: 'attachment' }),
     );
+
+    // Switching scope explicitly back to "whole" resets trimmed -> full.
+    const scope = $<HTMLSelectElement>('#scope');
+    scope.value = 'upToMessage';
+    scope.dispatchEvent(new Event('change'));
+    scope.value = 'whole';
+    scope.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($<HTMLSelectElement>('#mode').value).toBe('full'));
+  });
+
+  it('disables trimmed mode when the conversation already fits the budget', () => {
+    const { $ } = open({ showLengthWarning: false });
+    expect($<HTMLOptionElement>('#mode-trimmed').disabled).toBe(true);
   });
 
   // The first real fork transferred a single message, because the dialog only
@@ -168,10 +185,36 @@ describe('fork dialog', () => {
     await vi.waitFor(() => expect(requests.at(-1)?.scope).toBe('upToMessage'));
   });
 
-  it('disables summarizing until an API key is set', () => {
+  it('disables summarizing until an API key or on-device summarizer is available', () => {
     expect(open().$<HTMLOptionElement>('option[value="summary"]').disabled).toBe(true);
     document.getElementById(FORK_DIALOG_HOST_ID)?.remove();
     expect(open({}, { anthropicApiKey: 'sk' }).$<HTMLOptionElement>('option[value="summary"]').disabled).toBe(false);
+    document.getElementById(FORK_DIALOG_HOST_ID)?.remove();
+    const localOption = open({ onDeviceSummary: true }).$<HTMLOptionElement>('option[value="summary"]');
+    expect(localOption.disabled).toBe(false);
+    expect(localOption.textContent).toMatch(/on-device|cihaz içinde/i);
+  });
+
+  it('lists local apps/agents in the target selector and launches them on Transfer', async () => {
+    const onLaunchLocalTarget = vi.fn(async () => undefined);
+    const { $, onTransfer } = open({
+      localTargets: [
+        { id: 'antigravity', label: 'Antigravity', formatTarget: 'chatgpt' },
+        { id: 'claude-desktop', label: 'Claude Desktop', formatTarget: 'claude' },
+      ],
+      onLaunchLocalTarget,
+    });
+    const target = $<HTMLSelectElement>('#target');
+    target.value = 'agent:antigravity';
+    target.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($<HTMLSelectElement>('#delivery').disabled).toBe(true));
+    expect($<HTMLSelectElement>('#delivery').value).toBe('inline');
+
+    $<HTMLButtonElement>('#transfer').click();
+    expect(onLaunchLocalTarget).toHaveBeenCalledWith(
+      expect.objectContaining({ agentId: 'antigravity', label: 'Antigravity' }),
+    );
+    expect(onTransfer).not.toHaveBeenCalled();
   });
 
   it('attaches the persona only when the user ticks it', async () => {
@@ -231,6 +274,47 @@ describe('fork dialog', () => {
     $<HTMLButtonElement>('#cancel').click();
     expect(onTransfer).not.toHaveBeenCalled();
     expect(document.getElementById(FORK_DIALOG_HOST_ID)).toBeNull();
+  });
+
+  it('copies the full transcript (not only the stub) when delivery is attachment, and keeps local targets isolated from web relay/delivery', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const { $, close } = open({
+      scopeCounts: () => ({ whole: 8, upToMessage: 4, sinceLast: 2 }),
+      localTargets: [{ id: 'antigravity-ide', label: 'Antigravity IDE', formatTarget: 'chatgpt' }],
+      buildPackage: async ({ delivery }) => ({
+        text: delivery === 'attachment' ? 'Stub preamble.' : 'Full inline transcript.',
+        ...(delivery === 'attachment'
+          ? { contextFile: { name: 'claude-conversation.md', text: 'Full transcript body.' } }
+          : {}),
+        estimatedTokens: 40,
+      }),
+    });
+    await vi.waitFor(() => expect($<HTMLTextAreaElement>('#preview').value).toBe('Stub preamble.'));
+
+    // Copy in attachment mode must include the actual transcript body.
+    $<HTMLButtonElement>('#copy').click();
+    await vi.waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('Stub preamble.\n\n---\n\nFull transcript body.'),
+    );
+
+    // Switching to a local app disables delivery, hides web relay scope, and forces inline.
+    const targetSelect = $<HTMLSelectElement>('#target');
+    targetSelect.value = 'agent:antigravity-ide';
+    targetSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect($<HTMLTextAreaElement>('#preview').value).toBe('Full inline transcript.'),
+    );
+    expect($<HTMLSelectElement>('#delivery').disabled).toBe(true);
+    expect($<HTMLOptionElement>('#scope-since').hidden).toBe(true);
+
+    // Switching back to a web target restores the user's preferred attachment delivery.
+    targetSelect.value = 'claude';
+    targetSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect($<HTMLTextAreaElement>('#preview').value).toBe('Stub preamble.'));
+    expect($<HTMLSelectElement>('#delivery').value).toBe('attachment');
+    expect($<HTMLSelectElement>('#delivery').disabled).toBe(false);
+    close();
   });
 
   it('formats file sizes for people', () => {

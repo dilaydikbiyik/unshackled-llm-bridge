@@ -4,6 +4,7 @@ import { getSettings } from '@shared/settings';
 import { watchChromeKey } from '@shared/storage';
 import { html, setHtml } from '@views/html';
 import { bindArchive, renderArchive, searchArchive } from './sections/archive';
+import { bindBridge, fetchVaultCapsules, renderBridge } from './sections/bridge';
 import { bindCompare, loadComparisons, renderCompare } from './sections/compare';
 import { bindOnboarding, renderOnboarding } from './sections/onboarding';
 import { bindPersona, renderPersona } from './sections/persona';
@@ -60,8 +61,9 @@ export async function renderPanel(
   // uppercase of "i" is "İ", so an English heading read "COMPARİSON".
   root.ownerDocument.documentElement.lang = lang;
 
-  const [healths, comparisons, archiveHits] = await Promise.all([
+  const [healths, vaultState, comparisons, archiveHits] = await Promise.all([
     fetchHealths(),
+    fetchVaultCapsules(),
     loadComparisons(),
     settings.archiveEnabled ? searchArchive('') : Promise.resolve([]),
   ]);
@@ -80,6 +82,7 @@ export async function renderPanel(
       <p class="privacy-note">${t(lang, 'privacyNote')}</p>
       ${renderOnboarding(settings)}
       ${renderStatus(lang, healths)}
+      ${renderBridge(lang, vaultState)}
       ${renderCompare(lang, comparisons)}
       ${renderPersona(settings)}
       ${renderSites(settings)}
@@ -90,6 +93,7 @@ export async function renderPanel(
 
   bindOnboarding(root, rerender);
   bindStatus(root, lang, healths);
+  bindBridge(root, lang, vaultState, rerender);
   bindCompare(root, rerender);
   bindPersona(root, settings, rerender);
   bindSites(root, settings, ports, rerender);

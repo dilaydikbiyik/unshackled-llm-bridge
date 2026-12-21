@@ -9,11 +9,30 @@ import { createHandlers } from './handlers';
 import { syncSiteScripts } from './sites';
 
 /**
- * MV3 service worker entry: wires the real browser into the handler map.
+ * MV3 background entry: wires the real browser into the handler map.
  * All behaviour lives in handlers.ts, where it is unit-tested against fakes;
  * this file is exercised end to end by the Playwright suite.
+ *
+ * Works across Chrome, Edge, Yandex, Brave, Arc, Vivaldi, Opera (`sidePanel`),
+ * Firefox (`sidebar_action`), and Safari (`action.default_popup` / tab fallback).
  */
-void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+if (chrome.sidePanel?.setPanelBehavior) {
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+} else if (chrome.action?.onClicked) {
+  chrome.action.onClicked.addListener(() => {
+    const firefoxSidebar = (
+      globalThis as { browser?: { sidebarAction?: { toggle?: () => Promise<void> } } }
+    ).browser?.sidebarAction;
+    if (firefoxSidebar?.toggle) {
+      void firefoxSidebar.toggle();
+      return;
+    }
+    void chrome.tabs.create({
+      url: chrome.runtime.getURL('src/views/sidepanel/index.html'),
+      active: true,
+    });
+  });
+}
 
 onRuntimeMessage(
   createHandlers({
@@ -26,6 +45,15 @@ onRuntimeMessage(
     summarize: summarizeTranscript,
     getSettings,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    sendNative: async (message) => {
+      if (!chrome.runtime.sendNativeMessage) {
+        throw new Error('native-permission-not-granted');
+      }
+      return (await chrome.runtime.sendNativeMessage(
+        'com.unshackled.llm_bridge',
+        message,
+      )) as Record<string, unknown>;
+    },
   }),
 );
 
@@ -65,7 +93,7 @@ chrome.runtime.onStartup.addListener(() => void syncSites());
  * script — any page that is not a bridged site — simply does not answer, and
  * the failure is swallowed rather than logged as an error.
  */
-chrome.commands.onCommand.addListener((command) => {
+chrome.commands?.onCommand.addListener((command) => {
   if (command !== FORK_COMMAND) return;
   void (async () => {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

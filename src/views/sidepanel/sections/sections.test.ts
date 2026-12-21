@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, getSettings, useSettingsStore, type Settings } from '
 import { memoryStore } from '@shared/storage';
 import { setHtml, type SafeHtml } from '@views/html';
 import { bindArchive, renderArchive, renderHits } from './archive';
+import { bindBridge, fetchVaultCapsules, renderBridge } from './bridge';
 import { bindCompare, renderCompare, truncate } from './compare';
 import { bindOnboarding, renderOnboarding } from './onboarding';
 import type { MemoryProfile } from '@domain/memory/distil';
@@ -56,7 +57,12 @@ describe('status', () => {
   it('shows every platform: ready, degraded with the broken target, or no tab', () => {
     const root = mount(renderStatus('en', healths));
     const rows = [...root.querySelectorAll('.platform-item')].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
-    expect(rows).toEqual(['ChatGPT ready', 'Claude degraded: composer', 'Gemini no tab open']);
+    expect(rows).toEqual([
+      'ChatGPT ready',
+      'Claude degraded: composer',
+      'Gemini no tab open',
+      'DeepSeek no tab open',
+    ]);
     expect(root.querySelector('.status-dot.degraded')).not.toBeNull();
   });
 
@@ -126,11 +132,18 @@ describe('settings', () => {
     expect(root.querySelector<HTMLSelectElement>('#settings-model')!.value).toBe('claude-opus-5-5');
   });
 
-  it('saves the form, trimming the API key', async () => {
+  it('hides the Anthropic model selector until an API key is entered, and saves trimmed key', async () => {
     const onChanged = vi.fn();
     const root = mount(renderSettings(settings()));
     bindSettings(root, settings(), onChanged);
-    root.querySelector<HTMLInputElement>('#settings-key')!.value = '  sk-ant-123  ';
+    const modelField = root.querySelector<HTMLElement>('#settings-model-field')!;
+    expect(modelField.hidden).toBe(true);
+
+    const keyInput = root.querySelector<HTMLInputElement>('#settings-key')!;
+    keyInput.value = '  sk-ant-123  ';
+    keyInput.dispatchEvent(new Event('input'));
+    expect(modelField.hidden).toBe(false);
+
     root.querySelector<HTMLButtonElement>('#settings-save')!.click();
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect((await getSettings()).anthropicApiKey).toBe('sk-ant-123');
@@ -210,7 +223,7 @@ describe('compare', () => {
     expect(sendMessage).toHaveBeenCalledWith({
       type: 'compare/start',
       text: 'Which is faster?',
-      targets: ['chatgpt', 'claude'],
+      targets: ['chatgpt', 'claude', 'deepseek'],
     });
   });
 });
@@ -553,6 +566,124 @@ describe('persona — learned preferences', () => {
     const root = mount({ ...learned, preferences: [] });
     await vi.waitFor(() =>
       expect(root.querySelector('#persona-learned')?.textContent).toContain('Nothing repeated yet'),
+    );
+  });
+});
+
+describe('local agent bridge section (Agent <-> Agent & Web)', () => {
+  it('shows setup guidance when disconnected, requests nativeMessaging on click, and shows empty hint when vault has no sessions or capsules', async () => {
+    const disconnected = mount(renderBridge('en', { connected: false, sessions: [], capsules: [] }));
+    expect(disconnected.querySelector('#bridge-disconnected')?.textContent).toContain(
+      'ulb install-native-host',
+    );
+    const reqPerm = vi.fn(async () => true);
+    const onRefresh = vi.fn();
+    bindBridge(disconnected, 'en', { connected: false, sessions: [], capsules: [] }, onRefresh, reqPerm);
+    disconnected.querySelector<HTMLButtonElement>('#bridge-connect')!.click();
+    await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(reqPerm).toHaveBeenCalledOnce();
+
+    const empty = mount(renderBridge('en', { connected: true, sessions: [], capsules: [] }));
+    expect(empty.querySelector('#bridge-empty')?.textContent).toContain('No local sessions');
+  });
+
+  it('fetches live local sessions + capsules and transfers an Antigravity session to Codex or a capsule to DeepSeek Web', async () => {
+    const sendMessage = vi.fn(async (msg: { type: string }): Promise<Record<string, unknown>> => {
+      if (msg.type === 'bridge/list-sessions') {
+        return {
+          ok: true,
+          sessions: [
+            {
+              agent: 'antigravity',
+              sessionId: 'ag-lit-1',
+              updatedAt: '2026-12-21T10:00:00Z',
+              cwd: '/work/unshackled-llm-bridge',
+              messageCount: 14,
+              preview: 'Automated Literature Review and Optimization',
+            },
+          ],
+        };
+      }
+      if (msg.type === 'bridge/list-capsules') {
+        return {
+          ok: true,
+          capsules: [
+            {
+              id: 'cap-ag-1',
+              title: 'Debug bridge',
+              source: 'antigravity',
+              target: 'deepseek',
+              createdAt: '2026-12-21T00:00:00Z',
+              messages: 3,
+            },
+          ],
+        };
+      }
+      return { ok: true, launched: true, copied: true, appName: 'Codex' };
+    });
+    (globalThis as Record<string, unknown>)['chrome'] = { runtime: { sendMessage } };
+
+    const state = await fetchVaultCapsules();
+    expect(state.connected).toBe(true);
+    expect(state.sessions).toHaveLength(1);
+    expect(state.capsules).toHaveLength(1);
+
+    const root = mount(renderBridge('en', state));
+    const onRefresh = vi.fn();
+    bindBridge(root, 'en', state, onRefresh);
+
+    // Default source is the first local session; default target is Codex.
+    root.querySelector<HTMLSelectElement>('#bridge-target')!.value = 'local:codex';
+    root.querySelector<HTMLButtonElement>('#bridge-pull')!.click();
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: 'bridge/transfer',
+        sourceKind: 'session',
+        sourceAgent: 'antigravity',
+        sessionId: 'ag-lit-1',
+        targetKind: 'local',
+        target: 'codex',
+      }),
+    );
+
+    // Switch to saved capsule -> DeepSeek Web (after previous transfer settles).
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('#bridge-pull')!.disabled).toBe(false),
+    );
+    root.querySelector<HTMLSelectElement>('#bridge-capsule')!.value = 'capsule:cap-ag-1';
+    root.querySelector<HTMLSelectElement>('#bridge-target')!.value = 'web:deepseek';
+    root.querySelector<HTMLButtonElement>('#bridge-pull')!.click();
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: 'bridge/transfer',
+        sourceKind: 'capsule',
+        capsuleId: 'cap-ag-1',
+        targetKind: 'web',
+        target: 'deepseek',
+      }),
+    );
+
+    root.querySelector<HTMLButtonElement>('#bridge-refresh')!.click();
+    expect(onRefresh).toHaveBeenCalledOnce();
+
+    // Copied-only (app not installed) and failure feedback branches.
+    sendMessage.mockResolvedValueOnce({ ok: true, launched: false, copied: true, appName: 'Codex' });
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('#bridge-pull')!.disabled).toBe(false),
+    );
+    root.querySelector<HTMLSelectElement>('#bridge-target')!.value = 'local:codex';
+    root.querySelector<HTMLButtonElement>('#bridge-pull')!.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('#bridge-status')?.textContent).toContain('Codex'),
+    );
+
+    sendMessage.mockResolvedValueOnce({ ok: false, error: 'failed' });
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('#bridge-pull')!.disabled).toBe(false),
+    );
+    root.querySelector<HTMLButtonElement>('#bridge-pull')!.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('#bridge-status')?.textContent).toContain('Could not transfer'),
     );
   });
 });

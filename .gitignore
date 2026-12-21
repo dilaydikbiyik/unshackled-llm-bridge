@@ -1,5 +1,9 @@
 node_modules/
-dist/
+dist
+dist-bridge/
+dist-firefox/
+dist-safari/
+dist-safari-xcode/
 *.local
 .DS_Store
 .vite/

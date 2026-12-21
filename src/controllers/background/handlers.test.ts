@@ -35,6 +35,7 @@ function setup(
     settings?: Partial<Settings>;
     repo?: Partial<Record<keyof RepoPort, unknown>>;
     now?: () => Date;
+    sendNative?: (message: Record<string, unknown>) => Promise<Record<string, unknown>>;
   } = {},
 ) {
   const session = memoryStore();
@@ -61,6 +62,7 @@ function setup(
     summarize,
     getSettings: async () => ({ ...DEFAULT_SETTINGS, ...options.settings }),
     sleep,
+    ...(options.sendNative ? { sendNative: options.sendNative } : {}),
     now: options.now ?? (() => new Date('2026-09-11T10:00:00.000Z')),
     newId: () => 'cmp-1',
   });
@@ -446,4 +448,162 @@ describe('parked packages expire', () => {
     await call({ type: 'inject/pending-check', platform: 'claude' });
     expect(session.snapshot()[pendingKey('claude')]).toBeUndefined();
   });
-})
+});
+
+describe('local agent vault bridge (Chrome Native Messaging)', () => {
+  it('saves a web conversation capsule to the local vault when native host is connected', async () => {
+    const sendNative = vi.fn(async () => ({ ok: true, capsuleId: 'cap-native-1', title: 'Chat' }));
+    const { call } = setup({ sendNative });
+    const res = await call({
+      type: 'bridge/send-capsule',
+      source: 'deepseek',
+      target: 'antigravity',
+      messages: [{ role: 'user', content: 'Hello Antigravity' }],
+    });
+    expect(res).toEqual({ ok: true, capsuleId: 'cap-native-1', title: 'Chat' });
+    expect(sendNative).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'capsule/save', source: 'deepseek', target: 'antigravity' }),
+    );
+  });
+
+  it('reports unavailable gracefully when native host is absent or errors', async () => {
+    const { call } = setup();
+    expect(
+      await call({
+        type: 'bridge/send-capsule',
+        source: 'chatgpt',
+        messages: [{ role: 'user', content: 'Hi' }],
+      }),
+    ).toEqual({ ok: false, error: 'native-host-unavailable' });
+    expect(await call({ type: 'bridge/list-capsules' })).toEqual({
+      ok: false,
+      error: 'native-host-unavailable',
+    });
+    expect(
+      await call({
+        type: 'bridge/transfer',
+        sourceKind: 'capsule',
+        targetKind: 'web',
+        target: 'chatgpt',
+      }),
+    ).toEqual({
+      ok: false,
+      error: 'native-host-unavailable',
+    });
+  });
+
+  it('lists vault capsules and pulls an Antigravity capsule into a web target tab as a file', async () => {
+    const sendNative = vi.fn(async (msg: Record<string, unknown>) => {
+      if (msg['type'] === 'capsule/list') {
+        return {
+          ok: true,
+          capsules: [
+            {
+              id: 'cap-ag-1',
+              title: 'Refactor bridge',
+              source: 'antigravity',
+              target: 'deepseek',
+              createdAt: '2026-12-21T00:00:00Z',
+              messages: 4,
+            },
+          ],
+        };
+      }
+      return {
+        ok: true,
+        capsuleId: 'cap-ag-1',
+        source: 'antigravity',
+        title: 'Refactor bridge',
+        text: '## Handoff from Antigravity\n\nFix limits.',
+      };
+    });
+    const { call, openTab, session, repo } = setup({ sendNative });
+
+    const listed = await call({ type: 'bridge/list-capsules', limit: 5 });
+    expect(listed.ok && listed.capsules[0]?.id).toBe('cap-ag-1');
+
+    const pulled = await call({
+      type: 'bridge/transfer',
+      sourceKind: 'capsule',
+      capsuleId: 'cap-ag-1',
+      targetKind: 'web',
+      target: 'deepseek',
+    });
+    expect(pulled).toEqual({ ok: true, capsuleId: 'cap-ag-1' });
+    expect(repo.saveAttachment).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'antigravity-handoff.md', generated: true }),
+      expect.any(Uint8Array),
+    );
+    expect(openTab).toHaveBeenCalledWith('https://chat.deepseek.com/', { active: true });
+    expect(session.snapshot()[pendingKey('deepseek')]).toMatchObject({
+      attachmentIds: ['att-1'],
+      contextFileName: 'antigravity-handoff.md',
+    });
+  });
+
+  it('lists local agent sessions and transfers them to another local agent or web site', async () => {
+    const sendNative = vi.fn(async (msg: Record<string, unknown>) => {
+      if (msg['type'] === 'targets/list') {
+        return {
+          ok: true,
+          targets: [
+            { id: 'antigravity-ide', label: 'Antigravity IDE', kind: 'desktop-app', format: 'markdown', installed: true },
+            { id: 'antigravity', label: 'Antigravity', kind: 'desktop-app', format: 'markdown', installed: false },
+          ],
+        };
+      }
+      if (msg['type'] === 'session/list') {
+        return {
+          ok: true,
+          sessions: [
+            {
+              agent: 'antigravity',
+              sessionId: 'conv-1',
+              updatedAt: '2026-12-21T10:00:00Z',
+              messageCount: 12,
+              preview: 'Automated Literature Review',
+            },
+          ],
+        };
+      }
+      if (msg['type'] === 'session/transfer' && msg['target'] === 'codex') {
+        return { ok: true, capsuleId: 'cap-1', launched: true, copied: true, appName: 'Codex' };
+      }
+      return {
+        ok: true,
+        capsuleId: 'cap-2',
+        source: 'antigravity',
+        title: 'Automated Literature Review',
+        text: '## Handoff from Antigravity\n\nContinue in DeepSeek.',
+      };
+    });
+    const { call, openTab } = setup({ sendNative });
+
+    const targets = await call({ type: 'bridge/list-targets' });
+    expect(targets.ok && targets.targets[0]?.id).toBe('antigravity-ide');
+
+    const sessions = await call({ type: 'bridge/list-sessions', limit: 10 });
+    expect(sessions.ok && sessions.sessions[0]?.sessionId).toBe('conv-1');
+
+    const toCodex = await call({
+      type: 'bridge/transfer',
+      sourceKind: 'session',
+      sourceAgent: 'antigravity',
+      sessionId: 'conv-1',
+      targetKind: 'local',
+      target: 'codex',
+    });
+    expect(toCodex).toMatchObject({ ok: true, launched: true, appName: 'Codex' });
+
+    const toWeb = await call({
+      type: 'bridge/transfer',
+      sourceKind: 'session',
+      sourceAgent: 'antigravity',
+      sessionId: 'conv-1',
+      targetKind: 'web',
+      target: 'deepseek',
+    });
+    expect(toWeb).toMatchObject({ ok: true, capsuleId: 'cap-2' });
+    expect(openTab).toHaveBeenCalledWith('https://chat.deepseek.com/', { active: true });
+  });
+});

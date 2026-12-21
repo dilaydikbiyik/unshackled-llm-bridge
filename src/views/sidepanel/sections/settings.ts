@@ -31,7 +31,7 @@ export function renderSettings(settings: Settings): SafeHtml {
         />
         <p class="hint" style="margin-top:4px">${t(lang, 'settingsApiKeyHint')}</p>
       </div>
-      <div class="field">
+      <div class="field" id="settings-model-field" ${settings.anthropicApiKey ? '' : 'hidden'}>
         <label for="settings-model">${t(lang, 'settingsModel')}</label>
         <select id="settings-model">
           ${SUMMARY_MODELS.map(
@@ -49,11 +49,19 @@ export function renderSettings(settings: Settings): SafeHtml {
 }
 
 export function bindSettings(root: ParentNode, settings: Settings, onChanged: () => void): void {
+  const keyInput = el<HTMLInputElement>(root, '#settings-key');
+  const modelField = el<HTMLElement>(root, '#settings-model-field');
+  // Only show the Anthropic model selector when the user actually provides an API key;
+  // Chrome's on-device summarizer needs neither a key nor a model choice.
+  keyInput.addEventListener('input', () => {
+    modelField.hidden = keyInput.value.trim().length === 0;
+  });
+
   const button = el<HTMLButtonElement>(root, '#settings-save');
   button.addEventListener('click', () => {
     void updateSettings({
       language: el<HTMLSelectElement>(root, '#settings-lang').value as Lang,
-      anthropicApiKey: el<HTMLInputElement>(root, '#settings-key').value.trim(),
+      anthropicApiKey: keyInput.value.trim(),
       summaryModel: el<HTMLSelectElement>(root, '#settings-model').value,
     }).then(() => {
       flash(button, t(settings.language, 'settingsSaved'));

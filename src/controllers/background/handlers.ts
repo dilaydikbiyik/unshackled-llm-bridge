@@ -8,7 +8,15 @@ import { platformIds, platformInfo, type PlatformId } from '@domain/platforms';
 import { base64ToBytes, bytesToBase64 } from '@shared/base64';
 import { readComparisons, writeComparisons } from '@shared/comparisons';
 import type { AdapterHealth } from '@shared/health';
-import type { CapturedAttachmentMeta, ComparisonState, HandlerMap, PendingInjection } from '@shared/messages';
+import type {
+  CapturedAttachmentMeta,
+  ComparisonState,
+  HandlerMap,
+  LocalTargetSummary,
+  PendingInjection,
+  VaultCapsuleSummary,
+  VaultSessionSummary,
+} from '@shared/messages';
 import type { Settings } from '@shared/settings';
 import type { KeyValueStore } from '@shared/storage';
 
@@ -41,6 +49,8 @@ export interface BackgroundDeps {
   summarize: typeof summarizeTranscript;
   getSettings: () => Promise<Settings>;
   sleep: (ms: number) => Promise<void>;
+  /** Optional port to the local Chrome Native Messaging host (`com.unshackled.llm_bridge`). */
+  sendNative?: (message: Record<string, unknown>) => Promise<Record<string, unknown>>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -225,7 +235,188 @@ export function createHandlers(deps: BackgroundDeps): HandlerMap {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     },
+
+    'bridge/send-capsule': async ({ source, target, title, model, personaText, text, launch, messages }) => {
+      if (!deps.sendNative) return { ok: false, error: 'native-host-unavailable' };
+      try {
+        const res = await deps.sendNative({
+          type: launch ? 'capsule/launch' : 'capsule/save',
+          source,
+          ...(target ? { target } : {}),
+          ...(title ? { title } : {}),
+          ...(model ? { model } : {}),
+          ...(personaText ? { personaText } : {}),
+          ...(text ? { text } : {}),
+          messages,
+        });
+        if (res['ok'] === true && typeof res['capsuleId'] === 'string') {
+          return {
+            ok: true,
+            capsuleId: res['capsuleId'],
+            ...(typeof res['title'] === 'string' ? { title: res['title'] } : {}),
+            ...(typeof res['launched'] === 'boolean' ? { launched: res['launched'] } : {}),
+            ...(typeof res['copied'] === 'boolean' ? { copied: res['copied'] } : {}),
+            ...(typeof res['appName'] === 'string' ? { appName: res['appName'] } : {}),
+          };
+        }
+        return {
+          ok: false,
+          error: typeof res['error'] === 'string' ? res['error'] : 'native-host-rejected',
+        };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+
+    'bridge/list-capsules': async ({ limit }) => {
+      if (!deps.sendNative) return { ok: false, error: 'native-host-unavailable' };
+      try {
+        const res = await deps.sendNative({ type: 'capsule/list', ...(limit ? { limit } : {}) });
+        if (res['ok'] === true && Array.isArray(res['capsules'])) {
+          return { ok: true, capsules: res['capsules'] as VaultCapsuleSummary[] };
+        }
+        return {
+          ok: false,
+          error: typeof res['error'] === 'string' ? res['error'] : 'native-host-rejected',
+        };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+
+    'bridge/list-sessions': async ({ limit }) => {
+      if (!deps.sendNative) return { ok: false, error: 'native-host-unavailable' };
+      try {
+        const res = await deps.sendNative({ type: 'session/list', ...(limit ? { limit } : {}) });
+        if (res['ok'] === true && Array.isArray(res['sessions'])) {
+          return { ok: true, sessions: res['sessions'] as VaultSessionSummary[] };
+        }
+        return {
+          ok: false,
+          error: typeof res['error'] === 'string' ? res['error'] : 'native-host-rejected',
+        };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+
+    'bridge/list-targets': async () => {
+      if (!deps.sendNative) return { ok: false, error: 'native-host-unavailable' };
+      try {
+        const res = await deps.sendNative({ type: 'targets/list' });
+        if (res['ok'] === true && Array.isArray(res['targets'])) {
+          return { ok: true, targets: res['targets'] as LocalTargetSummary[] };
+        }
+        return {
+          ok: false,
+          error: typeof res['error'] === 'string' ? res['error'] : 'native-host-rejected',
+        };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+
+    'bridge/transfer': async ({ sourceKind, sourceAgent, sessionId, capsuleId, targetKind, target }) => {
+      if (!deps.sendNative) return { ok: false, error: 'native-host-unavailable' };
+      try {
+        const payload =
+          sourceKind === 'session'
+            ? {
+                type: 'session/transfer',
+                ...(sourceAgent ? { sourceAgent } : {}),
+                ...(sessionId ? { sessionId } : {}),
+                target,
+              }
+            : targetKind === 'local'
+              ? {
+                  type: 'capsule/launch',
+                  ...(capsuleId ? { capsuleId } : {}),
+                  target,
+                }
+              : {
+                  type: capsuleId ? 'capsule/get' : 'capsule/latest',
+                  ...(capsuleId ? { capsuleId } : {}),
+                  target,
+                };
+        const res = await deps.sendNative(payload);
+        if (res['ok'] !== true) {
+          return {
+            ok: false,
+            error: typeof res['error'] === 'string' ? res['error'] : 'transfer-failed',
+          };
+        }
+
+        if (targetKind === 'web') {
+          if (typeof res['text'] !== 'string') return { ok: false, error: 'missing-handoff-text' };
+          await parkWebHandoff(
+            deps,
+            now,
+            target as PlatformId,
+            res['text'],
+            typeof res['source'] === 'string' ? res['source'] : sourceAgent ?? 'local-agent',
+            typeof res['title'] === 'string' ? res['title'] : 'Session handoff',
+          );
+          return {
+            ok: true,
+            ...(typeof res['capsuleId'] === 'string' ? { capsuleId: res['capsuleId'] } : {}),
+          };
+        }
+
+        return {
+          ok: true,
+          ...(typeof res['capsuleId'] === 'string' ? { capsuleId: res['capsuleId'] } : {}),
+          ...(typeof res['launched'] === 'boolean' ? { launched: res['launched'] } : {}),
+          ...(typeof res['copied'] === 'boolean' ? { copied: res['copied'] } : {}),
+          ...(typeof res['appName'] === 'string' ? { appName: res['appName'] } : {}),
+        };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
   };
+}
+
+async function parkWebHandoff(
+  deps: BackgroundDeps,
+  now: () => Date,
+  target: PlatformId,
+  fullText: string,
+  source: string,
+  title: string,
+): Promise<void> {
+  const info = platformInfo(target);
+  let injection: PendingInjection;
+  if (info.acceptsFileUpload) {
+    const fileName = `${source}-handoff.md`;
+    const bytes = new TextEncoder().encode(fullText);
+    const stored = await deps.repo.saveAttachment(
+      {
+        name: fileName,
+        mime: 'text/markdown',
+        size: bytes.length,
+        sourcePlatform: target,
+        conversationKey: `${target}:/handoff`,
+        capturedAt: now().toISOString(),
+        generated: true,
+      },
+      bytes,
+    );
+    injection = {
+      text: `Continuing a session from ${source} (${title}). Its handoff brief is attached as ${fileName} — read it first, then pick up where it left off.`,
+      attachmentIds: [stored.id],
+      fallbackText: fullText,
+      contextFileName: fileName,
+      parkedAt: now().toISOString(),
+    };
+  } else {
+    injection = {
+      text: fullText,
+      attachmentIds: [],
+      parkedAt: now().toISOString(),
+    };
+  }
+  await deps.session.set(pendingKey(target), injection);
+  await deps.openTab(info.newChatUrl, { active: true });
 }
 
 /**

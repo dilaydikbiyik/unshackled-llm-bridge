@@ -8,6 +8,7 @@
 body {
   margin: 0;
   padding: 14px;
+  min-width: 340px;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 13px;
   line-height: 1.5;
