@@ -403,3 +403,82 @@ and those limits are the project's ground.
       cap is raised, and nobody has asked
 - [x] Phase 3: comparison stays in the side panel, with answers truncated and scrollable. A
       full-tab view is worth building only if users find it cramped
+
+---
+
+## Session log — 2026-12-20
+
+- **Research refreshed through December 2026:**
+  - Updated `docs/research/dil-token-verimliligi.md` with verified 2025–2026 studies: Çolak
+    (`arXiv:2606.03618`, Cross-Lingual Token Arbitrage), Bayram et al. (`arXiv:2502.07057`,
+    Turkish tokenization / TR-MMLU), Cetvel (`arXiv:2508.16431`), TurkBench (`arXiv:2601.07020`),
+    Lundin et al. (`arXiv:2509.05486`), Lee et al. (`arXiv:2606.15044`), Srivastava
+    (`arXiv:2607.24276`), Ravisankar et al. (`arXiv:2504.09378`, DALI), Gupta et al.
+    (`arXiv:2507.22923`, cross-lingual RAG mismatch), Zhang et al. (`arXiv:2512.02841`), Laban et
+    al. (`arXiv:2505.06120`, multi-turn degradation), and Chroma Research (Context Rot).
+  - Added `docs/research/context-handoff-and-landscape.md` covering handoff science, Chrome
+    Built-in AI APIs (Chrome 138+), and late-2026 peer extensions.
+- **Research-driven optimizations implemented:**
+  - Zero-key on-device summarization via Chrome's built-in `Summarizer` API with `inputQuota`
+    chunking, timeouts, and `destroy()` cleanup (`src/data/language/on-device.ts`,
+    `src/views/content/fork-dialog.ts`, `src/controllers/content/index.ts`, `src/shared/i18n.ts`).
+  - LaTeX math preservation (`compact.ts`), token-budget regression guard and cross-lingual
+    document ranking (`fork.ts`), bounded translator concurrency and detector cleanup
+    (`on-device.ts`), and Laban-informed summarizer prompt hygiene (`client.ts`).
+  - Water-filling token budgets and fence-safe truncation (`limits.ts`), plus water-filling
+    multi-document budgets, Turkish dotted-`İ` folding, section-number boundary matching,
+    stop-word filtering, and recency weighting (`landmarks.ts`).
+  - Stemmed, stop-word-filtered, polarity- and number-contradiction-aware answer contrast
+    (`contrast.ts`).
+  - Replaced `waitForTimeout(1000)` in `e2e/settings.spec.ts` with deterministic
+    `chrome.scripting.getRegisteredContentScripts()` polling.
+  - Updated `README.md`, `CHANGELOG.md` (`[Unreleased]`), `PRIVACY.md`, and `docs/store-listing.md`.
+- **Verification:** `npm run verify` green (625/625 unit tests, 95.1% statements / 87.3% branches);
+  Playwright E2E 27/27 passing.
+- **Browser-free Agent Bridge (MCP Server + `ulb` CLI):**
+  - Added pure domain modules (`src/domain/bridge/{agents,parsers,capsule,skills,mailbox}.ts`) and
+    Node runtime (`src/bridge/{store,sessions,skills-fs,mcp-server,cli}.ts`) with enforced ESLint
+    boundary rule (`bridge` never imports browser adapters/views).
+  - Bundled standalone zero-dependency `dist-bridge/mcp.mjs` and `dist-bridge/ulb.mjs` via
+    `scripts/build-bridge.mjs` (integrated into `npm run build`).
+  - Added local session parsers for Claude Code, Codex CLI, and Antigravity; cross-agent skill
+    discovery/sync (`SKILL.md` & commands); and local agent-to-agent mailbox channels.
+  - Added setup guide `docs/agent-bridge.md`; verified 53/53 test files (644/644 tests, 94.1%
+    statements / 81.6% branches) + live subprocess MCP stdio smoke test.
+
+## Session log — 2026-12-21
+
+- **1. Antigravity MCP activated:** Added idempotent config installers (`src/bridge/install.ts`,
+  `ulb install-mcp --target antigravity|codex|claude-desktop|cursor`) and installed
+  `unshackled-bridge` into `/Users/dilaydikbiyik/.gemini/config/mcp_config.json`; expanded
+  Antigravity skill discovery/sync to official `~/.gemini/config/skills/`.
+- **2. DeepSeek Web + Local Ollama/DeepSeek bridge:**
+  - Added built-in `DeepSeekAdapter` (`src/adapters/deepseek/adapter.ts`, `config/selectors.json`
+    v13, `manifest.config.ts`) with DeepSeek-R1 thinking-block stripping.
+  - Added browser-free `src/bridge/local-llm.ts`, MCP tool `bridge_local_llm`, and CLI
+    `ulb local models|ask` (defaulting strictly to `http://127.0.0.1:11434`).
+- **3. Chrome Native Messaging bridge:**
+  - Added `src/bridge/native-host.ts` (`dist-bridge/native-host.mjs`, UInt32LE binary framing),
+    `ulb install-native-host --extension-id <id>`, `optional_permissions: ['nativeMessaging']`,
+    `bridge/send-capsule` handler, and `#send-agent` fork-dialog button with clipboard fallback.
+- **Verification:** `npm run verify` green (55/55 test files, 654/654 unit tests), live binary
+  smoke tests for `mcp.mjs` and `native-host.mjs` passed, Playwright E2E passed.
+- **Scope sharpened & missing half completed (2026-12-21):**
+  - Pruned overlapping `local-llm.ts` (`ollama run` already exists) and `mailbox.ts` (`/swarm` and
+    Concord already exist), keeping 7 razor-sharp MCP tools.
+  - Completed the reverse **Local Agent → Web** half: added `capsule/get` to `native-host.ts`,
+    `bridge/list-capsules` + `bridge/transfer` to `handlers.ts`, and the new Side Panel
+    `src/views/sidepanel/sections/bridge.ts` section for 1-click Agent ↔ Agent and Agent → Web transfer.
+- **Universal targets, browser-free start, security & code-quality hardening (2026-12-21):**
+  - Unified target registry (`src/domain/bridge/agents.ts`) covering both Antigravity editions
+    (`Antigravity` standalone App + `Antigravity IDE`), `Claude Desktop`, `ChatGPT Desktop`,
+    `Codex`, `Claude Code`, `Cursor`, `Windsurf`, `Gemini CLI`, universal clipboard, arbitrary
+    desktop apps (`app:<Name>`), and direct OS browser launches for web chatbots.
+  - Added browser-free entrypoints (`ulb go <target>` and MCP `bridge_pack(fromSession="auto", launch=true)`)
+    so transfers can start directly from any agent or terminal without opening Chrome first.
+  - Fixed UTF-8 `pbcopy` MacRoman mojibake (`LANG`/`LC_ALL` in `launcher.ts` and `native-host.sh`).
+  - Security audit & fixes: eliminated AppleScript string interpolation via `osascript` `argv`,
+    single-quoted `native-host.sh` paths (`0o700`), enforced `0o700`/`0o600` vault file permissions,
+    added `isSafeAppName` / `safeExternalUrl` / 50 MB session read cap / prototype-pollution guards.
+  - Code-quality pass: extracted shared `src/bridge/handoff.ts` (removing 3-way duplication across
+    `cli.ts`, `mcp-server.ts`, and `native-host.ts`) and removed redundant `bridge/pull-capsule`.

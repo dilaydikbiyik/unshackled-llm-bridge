@@ -68,7 +68,8 @@ conversation across — the history, the files you uploaded, and the model that 
 - **It learns how you like answers.** Tell assistants "shorter" or "in Turkish" often enough, on
   any platform, and the extension proposes it — with the evidence — so the next assistant hears it
   too. Nothing is added until you keep it.
-- **Summarize long chats** with your own Anthropic API key (optional).
+- **Summarize long chats** locally on your device via Chrome's built-in Summarizer API (no API
+  key needed), or with your own Anthropic API key (optional).
 - **Search your history** across platforms (opt-in, off by default).
 
 **Private by design.** There is no server and no account. Your conversations, files and settings
@@ -110,7 +111,8 @@ taşır: geçmişi, yüklediğin dosyaları ve cevabı üreten modeli.
 - **Nasıl cevap istediğini öğrenir.** Asistanlara sık sık "daha kısa" ya da "Türkçe cevap ver"
   diyorsan, hangi platformda olursa olsun eklenti bunu kanıtıyla önerir; böylece sıradaki asistan da
   duyar. Sen onaylamadan hiçbir şey eklenmez.
-- **Uzun sohbetleri özetle:** kendi Anthropic API anahtarınla (isteğe bağlı).
+- **Uzun sohbetleri özetle:** Chrome'un cihaz içi özetleyicisiyle anahtarsız ve tamamen yerel,
+  veya kendi Anthropic API anahtarınla (isteğe bağlı).
 - **Geçmişinde ara:** tüm platformlarda (isteğe bağlı, varsayılan kapalı).
 
 **Tasarımı gereği gizli.** Sunucu yok, hesap yok. Sohbetlerin, dosyaların ve ayarların tarayıcında

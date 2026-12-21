@@ -1,28 +1,23 @@
 # unshackled-llm-bridge — progress (handoff)
 
-Updated: 2026-11-28
+Updated: 2026-12-21
 
 ## Where it stands
 
-- Version 1.2.4 (2026-11-21): summaries on the current Claude models; every feature covered end to end.
-- All phases built (`todo.md` → "Implementation status"), including universal site support
-  and the generic adapter.
-- `e2e/settings.spec.ts` (committed) drives the side panel itself (first-run explainer,
-  language switch, API key + model save, adding a custom site as a fork target).
-  Verified 2026-11-28: `npm run verify` green; full Playwright suite 27/27 passing.
+- **v1.3.0 released and tagged locally (`v1.3.0`, not pushed yet).**
+- **Universal Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{ulb,mcp,native-host}.mjs`):**
+  - Both Antigravity editions (`Antigravity` standalone App + `Antigravity IDE`), `ChatGPT Desktop`, `Claude Desktop`, `Codex`, `Claude Code`, `Cursor`, `Windsurf`, `Gemini CLI`, universal clipboard, arbitrary `app:<Name>`, and browser-free `ulb go <target>` / MCP `bridge_pack(fromSession="auto", launch=true)` for local apps and web chatbots.
+  - Side panel **"Ajanlar arası oturum aktarımı"** lists live local sessions + saved chats and transfers to any local app/agent or web chatbot in 1 click.
+- **Cross-browser support (`docs/cross-browser.md`, `scripts/build-browsers.mjs`):**
+  - `dist/` for Chrome, Edge, Yandex, Brave, Arc, Vivaldi, Opera; `dist-firefox/` for Firefox 128+ MV3; `dist-safari/` for Safari WebExtension (`--xcode` wraps via Xcode); multi-browser `ulb install-native-host --browser all`.
+- **Built-in DeepSeek Web adapter** (`src/adapters/deepseek/`, selector config v13) + **zero-key Chrome on-device summarization** + **2026 research optimizations** (LaTeX math protection, water-filling trimming/landmarks, contradiction-aware contrast).
+- **Security & bug-hunt fixes verified:** `osascript` `argv` (zero AppleScript injection), `0700`/`0600` vault & wrapper permissions, UTF-8 `pbcopy`, `isSafeAppName`, `safeExternalUrl`, 50 MB session read cap, prototype-pollution & malformed-payload guards, Fork dialog `#copy`/relay/delivery fixes.
+- Verified 2026-12-21: `npm run verify` (55/55 test files, 658/658 tests, >80% coverage), `build:browsers` manifest validation, live bridge subprocess E2E, and Playwright E2E (27/27) all green.
 
 ## Next step
 
-- Nothing pending in the working tree; pick the next item from the owner steps below.
-- Optional cleanup: the custom-site test uses `waitForTimeout(1000)` after adding the site;
-  could wait on the stored setting instead if it ever turns flaky.
+- Push `main` and tag `v1.3.0` (`git push origin main --tags`) when ready; refresh unpacked extension (`↻` in `chrome://extensions`).
 
-## Owner steps (status as recorded in `todo.md`; confirm)
+## Owner steps
 
-- Run the end-to-end matrix in `docs/smoke-test.md` with the unpacked extension.
-- Store listing submission.
-- Unverified on live sites: Claude artifact markup; ChatGPT's model label on a paid plan.
-
-## Deferred, with reason
-
-- Teach-by-pointing fallback: wait until real misreads of the heuristics are seen.
+- Live smoke check (`docs/smoke-test.md`); store submissions (Chrome Web Store / Edge Add-ons / AMO / Safari Xcode signing).

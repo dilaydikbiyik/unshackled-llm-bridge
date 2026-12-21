@@ -4,7 +4,77 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.3.0] — 2026-12-21
+
+### Added
+- **Universal Bidirectional Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{mcp,ulb,native-host}.mjs`).**
+  Zero-dependency local bridge over `~/.unshackled/` with owner-only permissions (`0700`/`0600`):
+  - **1-click Fork → Local Apps & Agents:** Both Antigravity editions (`Antigravity` standalone App
+    and `Antigravity IDE`), `ChatGPT Desktop`, `Claude Desktop`, `Codex`, `Claude Code`, `Cursor`,
+    `Windsurf`, `Gemini CLI`, and universal clipboard (`Any app`) appear directly in the fork
+    dialog's target dropdown with live installed-app auto-detection (`targets/list`) — zero capsule
+    codes, clean UTF-8 clipboard, and automatic app launch while keeping "the user always presses
+    send" (ADR-006).
+  - **Agent-to-Agent & Agent-to-Web Side Panel (`src/views/sidepanel/sections/bridge.ts`):**
+    Lists live local Antigravity / Codex / Claude Code sessions (filtering out subagent noise) and
+    saved chats, transferring any of them to another local agent/app or web chatbot in one click
+    (`bridge/list-sessions`, `bridge/list-targets`, `bridge/transfer`).
+  - **Browser-free agent-first handoff:** `ulb go <target>` (and MCP `bridge_pack(fromSession="auto", launch=true)`)
+    starts transfers directly from an agent or terminal into local apps, CLIs, arbitrary desktop apps
+    (`app:<Name>`), or web chatbots in the OS default browser without opening Chrome first.
+  - **7 focused MCP tools:** `bridge_pack`, `bridge_pickup` (delta relay + trimming),
+    `bridge_sessions` (Antigravity / Codex / Claude Code disk readers + fuzzy query + git snapshot),
+    `bridge_list`, `bridge_skills` (bidirectional skill discovery/embedding/sync), `bridge_memory`,
+    and `bridge_contrast` (contradiction-aware comparison).
+  - **Cross-browser support (`docs/cross-browser.md`, `scripts/build-browsers.mjs`):**
+    `dist/` runs on Chrome, Edge, Yandex, Brave, Arc, Vivaldi, and Opera; `npm run build:firefox`
+    builds `dist-firefox/` (Firefox 128+ MV3 with `sidebar_action`); `npm run build:safari` builds
+    `dist-safari/` (with `--xcode` Safari converter support); `ulb install-native-host --browser all`
+    installs Native Messaging manifests across all detected Chromium browsers and Firefox.
+  - **Built-in DeepSeek Web (`chat.deepseek.com`) adapter** (`src/adapters/deepseek/adapter.ts`,
+    selector config v13), stripping DeepSeek-R1 thinking blocks before transfer.
+- **On-device summarization with no API key.** Where Chrome's built-in `Summarizer` API (Chrome
+  138+) is available and no Anthropic key is set, summary mode unlocks locally on the user's
+  machine, automatically chunking long transcripts against `inputQuota` and freeing the model
+  session afterwards.
+- **Research update through December 2026.** Updated `docs/research/dil-token-verimliligi.md` with
+  2025–2026 multilingual tokenization and cross-lingual transfer papers (including Cross-Lingual
+  Token Arbitrage, Turkish Tokenization Standards / TR-MMLU, Cetvel, TurkBench, DALI, and
+  multilingual RAG studies) and added `docs/research/context-handoff-and-landscape.md`.
+
+### Changed
+- **Plain-language Fork & Settings UX.** Simplified Turkish/English fork labels, auto-disabled trim
+  mode when a chat already fits the budget (and reset to full when selecting the whole
+  conversation), and hid the Anthropic model selector in Settings until an API key is entered.
+- **Compact context safeguards.** Protects display and inline LaTeX math from translation without
+  catching currency amounts, keeps the original text when translation does not reduce token count
+  (token-budget regression guard), bounds concurrent calls to Chrome's translator so long chats do
+  not queue-timeout, and destroys `LanguageDetector` instances after probing.
+- **Smarter trimming, truncation, and document landmarking.** Water-filling budget allocation lets
+  short messages and small documents keep their full text while giving remaining budget to longer
+  ones; middle truncation closes and reopens Markdown code fences cleanly; document ranking matches
+  both original and translated chat text (preventing cross-lingual retrieval loss), folds Turkish
+  dotted `İ`, avoids section-number prefix collisions (`2` vs `20`), and weights recent turns
+  higher.
+- **Contradiction-aware, Turkish-capable answer contrast.** Uses stemmed content words with
+  stop-word filtering so inflected Turkish sentences match cleanly, and flags polarity flips and
+  disagreeing numbers as divergence rather than false agreement.
+- **Summarizer prompt hygiene.** Explicitly drops superseded assistant guesses and corrected dead
+  ends when compressing multi-turn transcripts.
+- **Deterministic custom-site E2E test.** Replaced the fixed 1 s sleep in `e2e/settings.spec.ts`
+  with polling on `chrome.scripting.getRegisteredContentScripts()`.
+
+### Fixed
+- **UTF-8 clipboard mojibake on macOS Native Messaging.** Enforced `LANG=en_US.UTF-8` /
+  `LC_ALL=en_US.UTF-8` in `pbcopy` and `native-host.sh` so Turkish characters, curly quotes, and
+  `€` are never decoded as MacRoman.
+- **Security hardening.** Eliminated AppleScript interpolation via `osascript` `argv`, single-quoted
+  `native-host.sh` (`0700`), enforced `0700`/`0600` vault file permissions, added `isSafeAppName`,
+  `safeExternalUrl` (`https:`/loopback only), malformed `req.messages` filtering, a 50 MB session
+  read cap, and prototype-pollution guards in `markRelayed`.
+- **Fork dialog edge cases.** "Copy to clipboard" in attachment mode now copies the full transcript
+  rather than the short attachment preamble; local app targets no longer inherit a web tab's relay
+  cursor, and switching back to a web target restores the user's web delivery preference.
 
 ## [1.2.4] — 2026-11-21
 

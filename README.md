@@ -1,8 +1,8 @@
 # unshackled-llm-bridge
 
-A local-only browser extension that moves an AI conversation — with its files and its context —
-between ChatGPT, Claude, Gemini, or any chat site you add, including a model running on your own
-machine.
+A local-only browser extension and browser-free MCP/CLI bridge that moves an AI conversation — with
+its files, skills, and context — between ChatGPT, Claude, Gemini, DeepSeek, local Ollama models,
+coding agents (Antigravity, Codex CLI, Claude Code), or any chat site you add.
 
 Extensions that move a chat between assistants already exist, and several are good. Nearly all of
 them do the same one thing: take the transcript out of A and paste it into B, once, in one
@@ -27,10 +27,10 @@ beside their own and mark the place where theirs stands alone.
 |---|---|
 | **Fork a conversation** | Hit Fork in any message's own action bar — beside copy and ⋯ on ChatGPT, Claude and Gemini, or on the floating handle elsewhere — and pick a target platform. The conversation is repackaged in the structure the target parses best and dropped into its composer. Long conversations are read whole, even where the site keeps only the part on screen. |
 | **Documents as text** | PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, HTML, RTF, notebooks and text files travel as an outline with landmarks (`§3 · p.4`, `slide 2`) plus the sections the conversation was about — fewer tokens, and readable by targets that cannot open the file. Upload them to the chat or drop them into the fork dialog; they are read on your machine. |
-| **Compact context** *(optional)* | A non-English conversation's history goes in English and the reply is asked for in your language: 15–30% fewer tokens. Translated on your device by Chrome's built-in translator. See [the measurements](docs/research/dil-token-verimliligi.md). |
+| **Compact context** *(optional)* | A non-English conversation's history goes in English and the reply is asked for in your language: 15–30% fewer tokens. Translated on your device by Chrome's built-in translator (with LaTeX protection and a token-budget regression guard). See [the measurements](docs/research/dil-token-verimliligi.md) and [handoff research](docs/research/context-handoff-and-landscape.md). |
 | **File sandbox** | Files you upload are mirrored into local browser storage and replayed on the target platform automatically — no re-uploading the same 50-page PDF everywhere. |
 | **Structural prompt translation** | Claude gets XML-style sectioning, ChatGPT and Gemini get markdown sections. Deterministic, free, no API key needed. |
-| **Summarize on transfer** *(optional)* | With your own Anthropic API key, long conversations are compressed into a dense context brief before transfer. Browser → API directly; no middleman. |
+| **Summarize on transfer** *(optional)* | Compresses long conversations into a dense context brief before transfer — locally on your device via Chrome's built-in Summarizer API (no API key needed), or with your own Anthropic API key (browser → API directly; no middleman). |
 | **Parallel comparison** | Compose once, inject into several platforms, read the answers side by side. |
 | **Portable persona** | A "who I am, how I want answers" profile you can attach to any transfer — platform-independent memory. |
 | **Universal archive** | Opt-in local indexing of visited conversations, searchable across platforms, exportable to Markdown or JSON. |
@@ -38,7 +38,8 @@ beside their own and mark the place where theirs stands alone.
 | **Relay** | After the first hand-off, each trip carries only the turns the other side has not seen. |
 | **Drag it out** | Pick the conversation up and drop it on another tab, window, browser or app — it arrives as an ordinary file. |
 | **Any site, including local models** | Add a host in the side panel; the generic adapter reads a chat page it has never seen by its shape. Verified against Ollama. |
-| **Answer contrast** | A comparison states the common ground and marks what each answer alone claims. |
+| **Answer contrast** | A comparison states the common ground and marks what each answer alone claims — including polarity and numeric contradictions. |
+| **Browser-free MCP server & CLI (`ulb`)** | Bidirectional Web ↔ Local Agent handoffs (send web chats to `~/.unshackled/` from the fork dialog, pull Antigravity/Codex capsules straight into ChatGPT/Claude/Gemini/DeepSeek Web from the side panel), bidirectional skill embedding/sync, and contradiction contrast over local MCP. See [docs/agent-bridge.md](docs/agent-bridge.md). |
 
 ## The promises
 
