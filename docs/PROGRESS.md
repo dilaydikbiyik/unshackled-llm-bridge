@@ -4,7 +4,7 @@ Updated: 2026-12-21
 
 ## Where it stands
 
-- **v1.3.3 committed, tagged (`v1.3.3`), and pushed to `origin/main` with automated macOS Safari `.app` release builds.**
+- **v1.3.4 committed, tagged (`v1.3.4`), and pushed to `origin/main` with automated macOS Safari `.app` release builds.**
 - **Automated Multi-Browser Release Pipeline (`.github/workflows/{ci,release}.yml`, `scripts/build-browsers.mjs`, `scripts/package.mjs`):**
   - Every `v*` tag builds and publishes 4 assets to GitHub Releases: Chromium zip (`Chrome/Edge/Yandex/Brave/Arc/Opera`), Firefox AMO zip (`dist-firefox/`), Safari WebExtension source zip, AND a ready-to-run `Unshackled-LLM-Bridge-Safari-macOS-<ver>.zip` compiled on GitHub Actions `macos-latest` (no local Xcode needed!).
 - **Universal Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{ulb,mcp,native-host}.mjs`):**

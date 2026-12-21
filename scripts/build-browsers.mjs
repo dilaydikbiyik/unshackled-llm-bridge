@@ -14,6 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildSync } from 'esbuild';
 
 const FIREFOX_ID = 'unshackled-llm-bridge@unshackled.local';
 const root = process.cwd();
@@ -99,6 +100,42 @@ function buildSafari() {
     default_popup: panelPath,
   };
 
+  // Safari does not support `background.type: "module"` on service workers and
+  // can block CRXJS's dynamic `import(chrome.runtime.getURL(...))` content
+  // loader under strict page CSPs (e.g. chatgpt.com). Bundle both the
+  // background script and the content script into classic IIFE files so Safari
+  // runs the exact same native Fork bar, floating handle, dialog, and panel as Chrome.
+  if (manifest.background?.service_worker) {
+    const swFile = manifest.background.service_worker;
+    delete manifest.background.type;
+    buildSync({
+      entryPoints: [join(srcDist, swFile)],
+      bundle: true,
+      format: 'iife',
+      platform: 'browser',
+      target: 'safari17',
+      outfile: join(out, swFile),
+    });
+  }
+
+  const csLoader = manifest.content_scripts?.[0]?.js?.[0];
+  if (csLoader) {
+    const loaderSrc = readFileSync(join(srcDist, csLoader), 'utf8');
+    const match = /getURL\("([^"]+)"\)/.exec(loaderSrc);
+    if (match?.[1]) {
+      buildSync({
+        entryPoints: [join(srcDist, match[1])],
+        bundle: true,
+        format: 'iife',
+        platform: 'browser',
+        target: 'safari17',
+        define: { 'import.meta.url': '""' },
+        outfile: join(out, 'content-script.js'),
+      });
+      manifest.content_scripts[0].js = ['content-script.js'];
+    }
+  }
+
   writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   validateManifest(manifest, 'safari');
   console.log('build-browsers: built dist-safari/ (Safari WebExtension)');
@@ -120,7 +157,7 @@ function buildSafari() {
         '--app-name',
         'Unshackled LLM Bridge',
         '--bundle-identifier',
-        'com.unshackled.llm-bridge',
+        'com.unshackled.Unshackled-LLM-Bridge',
       ],
       { stdio: 'inherit' },
     );
@@ -144,6 +181,9 @@ function validateManifest(manifest, browser) {
   }
   if (browser === 'safari' && (manifest.optional_permissions ?? []).includes('nativeMessaging')) {
     errors.push('Safari does not support Chrome optional_permissions.nativeMessaging');
+  }
+  if (browser === 'safari' && manifest.background?.type === 'module') {
+    errors.push('Safari does not support background.type: "module"');
   }
   if (errors.length > 0) {
     console.error(`build-browsers: invalid ${browser} manifest: ${errors.join('; ')}`);

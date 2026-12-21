@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.4] — 2026-12-21
+
+### Fixed
+- **Safari classic IIFE background & content scripts + Xcode bundle ID** (`scripts/build-browsers.mjs`,
+  `src/controllers/background/index.ts`): aligned `--bundle-identifier` to
+  `com.unshackled.Unshackled-LLM-Bridge` and bundled both the Safari background service worker and
+  content script as classic IIFE scripts (removing unsupported `background.type: "module"` and
+  dynamic `import()` loader) so the native Fork button, floating handle, dialog, and panel behave
+  identically to Chrome in Safari.
+
 ## [1.3.3] — 2026-12-21
 
 ### Added

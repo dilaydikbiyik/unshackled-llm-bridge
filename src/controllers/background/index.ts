@@ -72,7 +72,7 @@ function contentScriptPath(): string | null {
 
 async function syncSites(): Promise<void> {
   const path = contentScriptPath();
-  if (!path) return;
+  if (!path || !chrome.scripting) return;
   const sites = await loadRegisteredSites();
   await syncSiteScripts(
     sites.flatMap((site) => site.hosts),
