@@ -20,10 +20,12 @@ export type Segment = { translate: true; text: string } | { translate: false; te
 
 /**
  * Pieces of a message, in order, marked by whether translating them is safe.
- * Kept as written: fenced code blocks, inline code, URLs, e-mail addresses,
+ * Kept as written: fenced code blocks, inline code, display/inline LaTeX math
+ * (without catching plain currency like "$5 and $10"), URLs, e-mail addresses,
  * and Markdown link targets.
  */
-const KEEP = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\]\([^)\s]+\)|https?:\/\/[^\s)>\]]+|[\w.+-]+@[\w-]+\.[\w.-]+/g;
+const KEEP =
+  /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\$\$[\s\S]+?\$\$|(?<!\$)\$(?!\s)(?:\\[A-Za-z]+[^$\n]*?|(?![\d,.]+\s)[^$\n]*?[\\^_=<>+*/{}][^$\n]*?|[A-Za-z](?:_[A-Za-z0-9{}]|\^[A-Za-z0-9{}])?)(?<!\s)\$(?!\$)|\]\([^)\s]+\)|https?:\/\/[^\s)>\]]+|[\w.+-]+@[\w-]+\.[\w.-]+/g;
 
 export function segment(content: string): Segment[] {
   const out: Segment[] = [];

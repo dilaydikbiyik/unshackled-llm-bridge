@@ -1,6 +1,6 @@
 # Hangi dil daha az token harcar ve daha doğru cevap alır?
 
-*Araştırma notu, 20 Kasım 2026. Soru şuydu: Türkçe bir sohbeti başka bir yapay zekâya aktarmadan
+*Araştırma notu, 20 Kasım 2026 (güncelleme: 20 Aralık 2026). Soru şuydu: Türkçe bir sohbeti başka bir yapay zekâya aktarmadan
 önce Çinceye (ya da başka bir dile) çevirmek token kullanımını düşürür ve cevabın doğruluğunu
 artırır mı? Cevap, sonda istediğimiz dilde gelir.*
 
@@ -114,11 +114,47 @@ literatür bulgularıyla aynı yönde (aşağıda).
 - **"Chinese is not more efficient than English in vibe coding"** (2026): Çince istemler bazı
   modellerde 1,28 kat daha fazla token harcadı ve başarı oranları İngilizceden düşük kaldı.
   İnternette dolaşan "Çince %40 ucuz" iddiası tokenizer'a bağlı.
+- **Mekanizma — iç temsil hizalaması (Ravisankar ve ark., arXiv:2504.09378):** Modellerin İngilizce
+  dışındaki dillerde yanılması, orta katmanlardaki iç temsillerin İngilizce anlam uzayına zayıf
+  hizalanmasıyla (DALI metriği) doğrudan ilişkili. Bu, İngilizce bağlam taşımanın neden yalnızca
+  token değil, soyut akıl yürütme ve kodlamada doğruluk avantajı da verebildiğini açıklıyor.
+- **Türkçe tokenizasyon ve yerel benchmark'lar (2025–2026):**
+  - *Tokenization Standards for Linguistic Integrity: Turkish as a Benchmark* (Bayram ve ark.,
+    arXiv:2502.07057; TR-MMLU, 6.200 soru): Türkçe için dile özgü token oranının (`%TR`) model
+    doğruluğuyla güçlü ilişkisi var ve yalnızca parametre sayısını büyütmek zayıf tokenizasyonu
+    telafi etmiyor.
+  - *Cetvel* (Er ve ark., arXiv:2508.16431) ve *TurkBench* (Toraman ve ark., arXiv:2601.07020):
+    Türkçede dil anlama, üretim ve kültürel yetkinliği ölçen güncel çerçeveler; genel çok dilli
+    modellerin Türkçe yapısal ekleme ve yerel nüanslarda zorlandığını doğruluyor.
+- **2025–2026 "Token Vergisi" literatürü:** Lundin ve ark. (*The Token Tax*, arXiv:2509.05486),
+  Lee ve ark. (*Equity with Efficiency*, arXiv:2606.15044) ve Srivastava (*The Tokenizer Tax*,
+  arXiv:2607.24276) alt-kelime parçalanmasının yalnızca API maliyetini değil, efektif bağlam
+  penceresini ve doğruluk performansını da düşürdüğünü gösteriyor (cl100k'dan o200k'ya geçiş farkı
+  azaltsa da kapatmadı).
+- **Yerel ön-işleme ile "Cross-Lingual Token Arbitrage" (Çolak, Haziran 2026, arXiv:2606.03618):**
+  Türkçe, Arapça ve Çince içeren *OMH-Polyglot* kodlama ajanlarında, buluta gitmeden önce yerel bir
+  modelle İngilizceye çevirme ve yapısal paketleme yaklaşımı girdi token'larını %34–47 azalttı ve
+  doğruluğu korudu veya artırdı. Çalışmanın kritik mühendislik kuralı: çevrilmiş metin token
+  bütçesini küçültmüyorsa (regresyon koruması) orijinali koru.
+- **Çok dilli belge eşleştirme uyarısı (Gupta ve ark., arXiv:2507.22923):** Sohbet İngilizceye
+  çevrilirken eklenen belge Türkçe kalırsa, belge bölümlerini yalnızca çevrilmiş sohbetle aramak
+  eşleştirmeyi bozar (çapraz dil RAG uyumsuzluğu). Bölüm sıralaması hem orijinal hem çevrilmiş
+  metinle yapılmalıdır.
+- **Çapraz dil yönlendirme ve çok turlu bağlam bozulması:** Zhang ve ark. (arXiv:2512.02841)
+  İngilizce sistem/yönlendirme metinlerinin hedef dil çıktısında açıkça sabitlenmesi gerektiğini;
+  Laban ve ark. (*LLMs Get Lost in Multi-Turn Conversation*, arXiv:2505.06120) ve Chroma Research
+  (*Context Rot*, 2025) ise uzun çok turlu sohbetlerde erken yanlış varsayımların ortalama %39
+  başarım kaybına yol açtığını gösteriyor. Dolayısıyla en büyük kazanç yalnız çeviride değil, temiz
+  özetleme ve belge ana hatlarında (bkz. [bağlam aktarımı ve ekosistem notu](context-handoff-and-landscape.md)).
 
 ## Eklenti için öneri
 
-> **Uygulandı (20 Kasım 2026):** "Kompakt bağlam" seçeneği ve dile duyarlı token tahmini eklendi.
-> Ayrıntılar aşağıda ve CHANGELOG'da.
+> **Uygulandı (20 Kasım 2026; iyileştirildi: 20 Aralık 2026):** "Kompakt bağlam" seçeneği ve dile
+> duyarlı token tahmini eklendi. Aralık 2026 güncellemesiyle: LaTeX formülleri çeviriden korunuyor,
+> çeviri token tasarrufu sağlamıyorsa orijinal metin korunuyor (regresyon koruması), belge bölüm
+> eşleştirmesi hem orijinal hem çevrilmiş sohbet üzerinden çalışıyor, uzun sohbetlerde çevirmen
+> eşzamanlılığı sınırlandı ve API anahtarı olmadan çalışan cihaz içi Chrome `Summarizer` API
+> desteği eklendi.
 >
 > **Canlı ölçüm (Chrome 157, gerçek ChatGPT sohbeti, 12 mesaj, kod ve tablolu):** paket 22.328 →
 > 18.906 token, **−%15**. Düz metindeki %30'dan düşük, çünkü kod, tablo ve son mesaj çevrilmiyor.
@@ -164,6 +200,30 @@ sohbet metninde Türkçe −%1,6, İngilizce +%1,8, kodda +%2–15.
   https://arxiv.org/pdf/2604.19262
 - *Chinese Language Is Not More Efficient Than English in Vibe Coding*, 2026 —
   https://arxiv.org/abs/2604.14210
+- Çolak, *Cross-Lingual Token Arbitrage: Optimizing Code Agent Context Windows via Local LLM
+  Preprocessing*, Haziran 2026 — https://arxiv.org/abs/2606.03618
+- Bayram ve ark., *Tokenization Standards for Linguistic Integrity: Turkish as a Benchmark*,
+  2025 — https://arxiv.org/abs/2502.07057
+- Er ve ark., *Cetvel: A Unified Benchmark for Evaluating Language Understanding, Generation and
+  Cultural Capacity of LLMs for Turkish*, Ağustos 2025 — https://arxiv.org/abs/2508.16431
+- Toraman ve ark., *TurkBench: A Benchmark for Evaluating Turkish Large Language Models*,
+  Ocak 2026 — https://arxiv.org/abs/2601.07020
+- Lundin ve ark., *The Token Tax: Systematic Bias in Multilingual Tokenization*, 2025 —
+  https://arxiv.org/abs/2509.05486
+- Lee ve ark., *Equity with Efficiency: An Empirical Study of Tokenizers for Multilingual Large
+  Language Models*, Haziran 2026 — https://arxiv.org/abs/2606.15044
+- Srivastava, *The Tokenizer Tax: Quantifying and Explaining the Cross-Lingual Cost of Subword
+  Tokenization for Indian Languages*, Temmuz 2026 — https://arxiv.org/abs/2607.24276
+- Ravisankar ve ark., *Can you map it to English? The Role of Cross-Lingual Alignment in
+  Multilingual Performance of LLMs*, 2025 — https://arxiv.org/abs/2504.09378
+- Gupta ve ark., *How and Where to Translate? The Impact of Translation Strategies in Cross-lingual
+  LLM Prompting*, 2025 — https://arxiv.org/abs/2507.22923
+- Zhang ve ark., *Cross-Lingual Prompt Steerability: Towards Accurate and Robust LLM Behavior
+  across Languages*, 2025 — https://arxiv.org/abs/2512.02841
+- Laban ve ark., *LLMs Get Lost in Multi-Turn Conversation*, Microsoft & Salesforce Research,
+  2025/2026 — https://arxiv.org/abs/2505.06120
+- Chroma Research, *Context Rot: How Increasing Input Tokens Impacts LLM Performance*, 2025 —
+  https://research.trychroma.com/context-rot
 - Scale AI, *MultiNRC* (çeviri paradoksu) — https://scale.com/blog/multinrc
 - Topluluk ölçümleri (küçük örneklem, gösterge niteliğinde): Claude tokenizer'ında Korece İngilizcenin
   1,88 katı — https://jangwook.net/en/blog/en/multilingual-llm-token-tax-experiment/ ;

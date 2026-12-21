@@ -97,7 +97,15 @@ test('a site the user adds is also a target: the package lands in its composer, 
   await panel.locator('#site-host').fill(CUSTOM_SITE);
   await panel.locator('#site-add').click();
   await expect(panel.locator('.site-list')).toContainText(CUSTOM_SITE);
-  await panel.waitForTimeout(1000);
+  // Wait for the background worker to finish registering the dynamic content script.
+  await expect
+    .poll(() =>
+      panel.evaluate(async (host) => {
+        const scripts = await chrome.scripting.getRegisteredContentScripts();
+        return scripts.some((s) => s.id === `ulb-site:${host}`);
+      }, CUSTOM_SITE),
+    )
+    .toBe(true);
 
   const source = await context.newPage();
   await source.goto('https://chatgpt.com/c/e2e-to-custom');

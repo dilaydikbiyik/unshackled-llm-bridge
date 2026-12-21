@@ -172,14 +172,20 @@ export function trimToBudget(
   // pasted document and one long answer — used to sail past the budget by any
   // margin at all, while the package reported that nothing had been trimmed.
   // What cannot be dropped is shortened, and says so where the text was cut.
+  // Water-filling allocation: short messages keep their full text and any
+  // unused share flows to the longer message(s) instead of being wasted.
   let truncatedCount = 0;
   if (total > budgetTokens) {
-    // The cut mark is text too, and is paid for out of each message's share.
-    const allowanceTokens = budgetTokens / Math.max(kept.length, 1) - estimateTokens(TRUNCATION_MARK);
+    const markTokens = estimateTokens(TRUNCATION_MARK);
+    const allowances = allocateTokenBudgets(costs, budgetTokens);
     for (const [index, message] of kept.entries()) {
+      const targetTokens = allowances[index] ?? 0;
+      if ((costs[index] ?? 0) <= targetTokens) continue;
+      // The cut mark is text too, and is paid for out of each shortened message's share.
+      const allowanceTokens = targetTokens - markTokens;
       // Converted to characters at this message's own density: a token of
       // Chinese is a character or so, a token of English four.
-      const perToken = message.content.length / Math.max(estimateTokens(message.content), 1);
+      const perToken = message.content.length / Math.max(costs[index] ?? 1, 1);
       const allowanceChars = Math.max(MIN_KEPT_CHARS, Math.floor(allowanceTokens * perToken));
       if (message.content.length <= allowanceChars) continue;
       kept[index] = { ...message, content: shorten(message.content, allowanceChars) };
@@ -191,11 +197,79 @@ export function trimToBudget(
 }
 
 /**
+ * Water-filling token allocation: messages that fit within the current fair
+ * share keep their full cost, and the leftover budget is divided evenly among
+ * the remaining longer messages.
+ */
+function allocateTokenBudgets(costs: number[], budgetTokens: number): number[] {
+  const result = new Array<number>(costs.length).fill(0);
+  const order = costs.map((cost, index) => ({ cost, index })).sort((a, b) => a.cost - b.cost);
+  let remainingBudget = budgetTokens;
+  let remainingCount = order.length;
+
+  for (const { cost, index } of order) {
+    const fairShare = remainingBudget / Math.max(remainingCount, 1);
+    if (cost <= fairShare) {
+      result[index] = cost;
+      remainingBudget -= cost;
+    } else {
+      result[index] = fairShare;
+      remainingBudget -= fairShare;
+    }
+    remainingCount -= 1;
+  }
+  return result;
+}
+
+/**
  * Keeps the head and the tail of a message: the head says what it is, and the
- * tail is where a long answer lands its conclusion.
+ * tail is where a long answer lands its conclusion. If the cut lands inside a
+ * Markdown fenced code block, the open fence is closed before the mark (and
+ * reopened after it when the tail still holds its closing fence) so the cut
+ * never swallows the rest of the transcript into a broken code block.
  */
 function shorten(content: string, allowanceChars: number): string {
   const half = Math.floor((allowanceChars - TRUNCATION_MARK.length) / 2);
   if (half <= 0) return content.slice(0, allowanceChars);
-  return `${content.slice(0, half)}${TRUNCATION_MARK}${content.slice(-half)}`;
+  let head = content.slice(0, half);
+  let tail = content.slice(-half);
+
+  const openFence = unclosedFence(head);
+  if (openFence) {
+    const close = `\n${openFence}`;
+    if (head.length > close.length) head = head.slice(0, head.length - close.length);
+    head += close;
+    if (hasUnmatchedFence(tail, openFence[0]!)) {
+      const reopen = `${openFence}\n`;
+      if (tail.length > reopen.length) tail = tail.slice(reopen.length);
+      tail = `${reopen}${tail}`;
+    }
+  }
+  return `${head}${TRUNCATION_MARK}${tail}`;
+}
+
+/** Returns the closing fence marker if `text` ends inside an open fenced block. */
+function unclosedFence(text: string): string | null {
+  let open: { char: string; len: number } | null = null;
+  for (const line of text.split('\n')) {
+    const match = /^[ \t]*(`{3,}|~{3,})/.exec(line);
+    if (!match) continue;
+    const fence = match[1]!;
+    if (!open) {
+      open = { char: fence[0]!, len: fence.length };
+    } else if (fence[0] === open.char && fence.length >= open.len && /^[ \t]*(`{3,}|~{3,})[ \t]*$/.test(line)) {
+      open = null;
+    }
+  }
+  return open ? open.char.repeat(open.len) : null;
+}
+
+/** True when `text` contains an odd number of fences of `fenceChar` (meaning its first closes an earlier block). */
+function hasUnmatchedFence(text: string, fenceChar: string): boolean {
+  let count = 0;
+  for (const line of text.split('\n')) {
+    const match = /^[ \t]*(`{3,}|~{3,})/.exec(line);
+    if (match?.[1]?.[0] === fenceChar) count += 1;
+  }
+  return count % 2 === 1;
 }

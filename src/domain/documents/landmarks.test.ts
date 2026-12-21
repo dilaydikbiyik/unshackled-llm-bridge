@@ -73,6 +73,31 @@ describe('rankSections', () => {
     expect(rankSections(sections, '5. sayfadaki kısıt ne demek? sayfa 5')[0]!.title).toBe('4 Sınırlılıklar');
     expect(rankSections(sections, 'section 3 hakkında')[0]!.title).toBe('3 Bulgular');
   });
+
+  it('does not match section 2 against section 20, and folds Turkish dotted İ cleanly', () => {
+    const doc: ExtractedDocument = {
+      name: 'uzun.md',
+      pageCount: 1,
+      lines: [
+        { text: '20 Ekler', page: 1, heading: true },
+        { text: 'Fatura listesi.', page: 1 },
+        { text: '2 İstatistik', page: 1, heading: true },
+        { text: 'İstanbul örneklemi değerlendirildi.', page: 1 },
+      ],
+    };
+    const sections = sectionize(doc);
+    expect(rankSections(sections, 'section 2 hakkında')[0]!.title).toBe('2 İstatistik');
+    expect(rankSections(sections, 'istanbul istatistikleri nedir?')[0]!.title).toBe('2 İstatistik');
+  });
+
+  it('gives recent conversation turns more weight than much earlier turns', () => {
+    const sections = sectionize(paper());
+    const longChat =
+      'Örneklem küçüktür ve tek alanla sınırlıdır. ' +
+      'genel sohbet satırı '.repeat(40) +
+      'Şimdi etiketleme şemasında çelişkili sınıfını konuşalım.';
+    expect(rankSections(sections, longChat)[0]!.title).toBe('2 Yöntem');
+  });
 });
 
 describe('prepareDocuments / renderDocuments', () => {
@@ -108,5 +133,22 @@ describe('prepareDocuments / renderDocuments', () => {
 
   it('renders nothing for no documents', () => {
     expect(renderDocuments([])).toBe('');
+  });
+
+  it('reallocates unused budget from a tiny document to a larger one (water-filling)', () => {
+    const tiny: ExtractedDocument = {
+      name: 'note.txt',
+      pageCount: 1,
+      lines: [{ text: 'Short note.', page: 1 }],
+    };
+    // With a 1,100-token budget across two docs, naive 50/50 split gives the paper only 550 tokens
+    // (1 section); water-filling gives ~1,090 tokens so multiple sections fit.
+    const [prepTiny, prepPaper] = prepareDocuments(
+      [tiny, paper()],
+      'etiketleme şeması ve hakem bulgular sınırlılık',
+      1_100,
+    );
+    expect(prepTiny!.included.size).toBe(prepTiny!.sections.length);
+    expect(prepPaper!.included.size).toBeGreaterThanOrEqual(2);
   });
 });

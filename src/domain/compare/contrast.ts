@@ -32,6 +32,26 @@ export const SIMILARITY_THRESHOLD = 0.5;
 /** Shorter than this, a sentence is a transition ("Sure.", "In short:") and says nothing. */
 const MIN_CONTENT_WORDS = 4;
 
+/** High-frequency glue words that create false overlap without shared meaning. */
+const STOP_WORDS = new Set([
+  'this', 'that', 'with', 'from', 'have', 'what', 'when', 'which', 'about', 'there',
+  'their', 'then', 'than', 'they', 'them', 'your', 'yours', 'into', 'over', 'some',
+  'more', 'most', 'other', 'because', 'here', 'also', 'only', 'very', 'much', 'just',
+  'için', 'daha', 'gibi', 'olan', 'olarak', 'ancak', 'sonra', 'önce', 'kadar', 'bunu',
+  'şunu', 'yani', 'veya',
+]);
+
+/** Explicit polarity negation in English and Turkish. */
+const NEGATION =
+  /\b(not|never|none|cannot|can't|don't|doesn't|didn't|won't|wouldn't|shouldn't|isn't|aren't|wasn't|weren't|avoid|without)\b|(?:^|[^\p{L}])(değil\p{L}*|yoktur|hayır|asla|olmaz|kullanma\p{L}*|önerilmez)/iu;
+
+interface Point {
+  text: string;
+  words: Set<string>;
+  negated: boolean;
+  numbers: Set<string>;
+}
+
 export function contrastAnswers(
   answers: readonly { platform: PlatformId; content: string }[],
 ): ComparisonContrast {
@@ -42,10 +62,11 @@ export function contrastAnswers(
 
   const bySource = present.map((answer) => ({
     platform: answer.platform,
-    points: sentences(answer.content).map((text) => ({ text, words: contentWords(text) })),
+    points: sentences(answer.content).map(toPoint),
   }));
 
   const agreed: string[] = [];
+  const agreedPoints: Point[] = [];
   const contrasts: AnswerContrast[] = [];
   let shared = 0;
   let total = 0;
@@ -57,7 +78,7 @@ export function contrastAnswers(
       const echoedBy = bySource.filter(
         (other) =>
           other.platform !== source.platform &&
-          other.points.some((candidate) => similarity(point.words, candidate.words) >= SIMILARITY_THRESHOLD),
+          other.points.some((candidate) => samePoint(point, candidate)),
       );
 
       if (echoedBy.length === 0) {
@@ -67,14 +88,49 @@ export function contrastAnswers(
       shared += 1;
       // Every other answer makes this point too — and it is recorded once,
       // from whichever answer stated it first.
-      if (echoedBy.length === bySource.length - 1 && !agreed.some((seen) => similarity(contentWords(seen), point.words) >= SIMILARITY_THRESHOLD)) {
+      if (echoedBy.length === bySource.length - 1 && !agreedPoints.some((seen) => samePoint(seen, point))) {
         agreed.push(point.text);
+        agreedPoints.push(point);
       }
     }
     contrasts.push({ platform: source.platform, unique });
   }
 
   return { agreed, contrasts, agreement: total === 0 ? 0 : shared / total };
+}
+
+function toPoint(text: string): Point {
+  return {
+    text,
+    words: contentWords(text),
+    negated: NEGATION.test(text),
+    numbers: extractNumbers(text),
+  };
+}
+
+/**
+ * Two sentences express the same point only when they share enough stemmed
+ * vocabulary AND do not flip polarity or disagree on cited numbers.
+ */
+function samePoint(a: Point, b: Point): boolean {
+  if (a.negated !== b.negated) return false;
+  if (numbersDisagree(a.numbers, b.numbers)) return false;
+  return similarity(a.words, b.words) >= SIMILARITY_THRESHOLD;
+}
+
+function extractNumbers(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const match of text.matchAll(/\b\d+(?:[.,]\d+)?\b/g)) {
+    out.add(match[0].replace(',', '.'));
+  }
+  return out;
+}
+
+/** True when both sentences cite concrete numbers and none of them match. */
+function numbersDisagree(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  for (const num of a) if (b.has(num)) return false;
+  return true;
 }
 
 /** Sentence-ish split: chat answers also break on list items and newlines. */
@@ -86,9 +142,20 @@ function sentences(content: string): string[] {
     .filter((line) => contentWords(line).size >= MIN_CONTENT_WORDS);
 }
 
+/**
+ * Content word stems: folds Turkish dotted 'İ' cleanly, drops high-frequency
+ * glue words, and takes the first 5 characters so inflected forms in
+ * agglutinative languages ("yöntemi", "yöntemler") match as the same concept.
+ */
 function contentWords(text: string): Set<string> {
-  const words = text.toLowerCase().match(/[\p{L}][\p{L}\p{N}+#._-]*/gu) ?? [];
-  return new Set(words.filter((word) => word.length > 3));
+  const folded = text.toLowerCase().replace(/\u0307/g, '');
+  const words = folded.match(/[\p{L}][\p{L}\p{N}+#._-]*/gu) ?? [];
+  const out = new Set<string>();
+  for (const word of words) {
+    if (word.length <= 3 || STOP_WORDS.has(word)) continue;
+    out.add(word.slice(0, 5));
+  }
+  return out;
 }
 
 function similarity(a: Set<string>, b: Set<string>): number {

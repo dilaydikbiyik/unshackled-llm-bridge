@@ -21,9 +21,10 @@ Preserve, in this order:
 3. Constraints, preferences, and facts the user supplied.
 4. Where the conversation left off and what the open question is.
 
-Keep code, names, numbers, and identifiers verbatim. Drop pleasantries and
-restatements. Write it as notes addressed to the assistant that takes over,
-not as a summary addressed to the user.`;
+Keep code, names, numbers, and identifiers verbatim. Drop pleasantries,
+restatements, and early wrong turns or superseded assistant guesses that the
+user later corrected. Write it as notes addressed to the assistant that takes
+over, not as a summary addressed to the user.`;
 
 /**
  * How long a summarization may take before it is abandoned.

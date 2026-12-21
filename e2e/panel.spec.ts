@@ -76,6 +76,7 @@ test('parallel comparison: the same prompt reaches each platform, unsent', async
   await panel.locator('#compare-text').fill('Which database for a small SaaS?');
   // Two targets is enough to prove the fan-out, and keeps the test quick.
   await panel.locator('.compare-target[value="gemini"]').uncheck();
+  await panel.locator('.compare-target[value="deepseek"]').uncheck();
 
   const before = context.pages().length;
   await panel.locator('#compare-send').click();

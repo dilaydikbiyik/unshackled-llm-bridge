@@ -429,4 +429,51 @@ describe('transfer package builder — compact context', () => {
     expect(result.text).toContain('ayrıntılı anlatır mısın');
     expect(result.uncompactedTokens).toBeUndefined();
   });
+
+  it('keeps the original text when translation does not reduce token count (regression guard)', async () => {
+    const verboseTranslator = async () => async (text: string) =>
+      `${text} — with a very long explanatory paraphrase that costs many extra tokens in English`;
+    const build = createTransferPackageBuilder({
+      conversation: turkish,
+      cutIndex: 2,
+      language: 'tr',
+      compact: { from: 'tr', translator: verboseTranslator },
+    });
+    const result = await build({ target: 'claude', mode: 'full', scope: 'whole', delivery: 'inline', compact: true });
+    expect(result.text).toContain('ayrıntılı anlatır mısın');
+    expect(result.compactFailed).toBeUndefined();
+    expect(result.text).not.toContain('Reply to me in');
+  });
+
+  it('still ranks non-English document sections accurately when compact context translates the chat', async () => {
+    const filler = 'uzun açıklama metni '.repeat(180);
+    const largeTurkishDoc = {
+      name: 'tez.pdf',
+      pageCount: 10,
+      lines: [
+        { text: 'Giriş', page: 1, heading: true },
+        { text: `Genel bağlam ve tarihçe ${filler}`, page: 1 },
+        { text: 'Etiketleme ve Hakemlik', page: 5, heading: true },
+        { text: `Etiketleme şemasını belirleme ve pilot çalışma kuralları ${filler}`, page: 5 },
+        { text: 'Ekler', page: 9, heading: true },
+        { text: `Bütçe çizelgesi ve fatura listesi ${filler}`, page: 9 },
+      ],
+    };
+    const build = createTransferPackageBuilder({
+      conversation: turkish,
+      cutIndex: 2,
+      language: 'tr',
+      compact: { from: 'tr', translator },
+      loadDocuments: async () => [largeTurkishDoc],
+    });
+    const result = await build({
+      target: 'claude',
+      mode: 'full',
+      scope: 'whole',
+      delivery: 'inline',
+      compact: true,
+      documentIds: ['d1'],
+    });
+    expect(result.text).toContain('#### §2 · Etiketleme ve Hakemlik');
+  });
 });

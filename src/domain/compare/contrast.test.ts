@@ -87,4 +87,42 @@ describe('contrastAnswers', () => {
 
     expect(result.contrasts.map((c) => c.platform)).toEqual(['chatgpt']);
   });
+
+  it('recognises agreement across inflected Turkish sentences', () => {
+    const result = contrastAnswers([
+      {
+        platform: 'chatgpt',
+        content: 'İstanbul ölçeğinde Postgres veritabanları küçük ürünlerde güvenli varsayılandır.',
+      },
+      {
+        platform: 'claude',
+        content: 'Küçük ürünler için istanbul ölçeğinde Postgres veritabanı güvenli varsayılandan biridir.',
+      },
+    ]);
+
+    expect(result.agreed).toHaveLength(1);
+    expect(result.agreement).toBe(1);
+  });
+
+  it('treats polarity contradictions as divergence rather than agreement', () => {
+    const result = contrastAnswers([
+      { platform: 'chatgpt', content: 'Store session tokens inside localStorage for browser clients.' },
+      { platform: 'claude', content: 'Never store session tokens inside localStorage for browser clients.' },
+    ]);
+
+    expect(result.agreed).toEqual([]);
+    expect(result.agreement).toBe(0);
+    expect(result.contrasts.every((c) => c.unique.length === 1)).toBe(true);
+  });
+
+  it('treats numeric contradictions as divergence rather than agreement', () => {
+    const result = contrastAnswers([
+      { platform: 'chatgpt', content: 'The default request timeout window expires after 30 seconds.' },
+      { platform: 'claude', content: 'The default request timeout window expires after 120 seconds.' },
+    ]);
+
+    expect(result.agreed).toEqual([]);
+    expect(result.agreement).toBe(0);
+    expect(result.contrasts.every((c) => c.unique.length === 1)).toBe(true);
+  });
 });

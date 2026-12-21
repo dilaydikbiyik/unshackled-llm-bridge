@@ -133,4 +133,38 @@ describe('trimToBudget — when dropping messages is not enough', () => {
     expect(prepared.truncatedCount).toBe(0);
     expect(sliceTokens(prepared.messages)).toBeLessThanOrEqual(24_000);
   });
+
+  it('gives unused budget from a short message to the long message (water-filling)', () => {
+    const short: ChatMessage = { role: 'user', content: 'Review this file.', index: 0, attachmentRefs: [] };
+    const long: ChatMessage = {
+      role: 'assistant',
+      content: 'word '.repeat(20_000),
+      index: 1,
+      attachmentRefs: [],
+    };
+    const prepared = trimToBudget([short, long], 10_000);
+    expect(prepared.truncatedCount).toBe(1);
+    expect(prepared.messages[0]?.content).toBe('Review this file.');
+    // Gets nearly the entire 10,000-token budget rather than being capped at 5,000.
+    expect(estimateTokens(prepared.messages[1]!.content)).toBeGreaterThan(7_500);
+    expect(sliceTokens(prepared.messages)).toBeLessThanOrEqual(10_000);
+  });
+
+  it('closes and reopens Markdown code fences when a cut lands inside a fenced block', () => {
+    const codeBody = Array.from({ length: 1200 }, (_, i) => `const value_${i} = ${i};`).join('\n');
+    const fenced: ChatMessage = {
+      role: 'assistant',
+      content: `Intro paragraph.\n\n\`\`\`ts\n${codeBody}\n\`\`\`\n\nFinal conclusion.`,
+      index: 0,
+      attachmentRefs: [],
+    };
+    const short: ChatMessage = { role: 'user', content: 'Explain?', index: 1, attachmentRefs: [] };
+    const prepared = trimToBudget([fenced, short], 1_000);
+    const out = prepared.messages[0]!.content;
+    const fenceCount = (out.match(/^```/gm) ?? []).length;
+    expect(out).toContain(TRUNCATION_MARK.trim());
+    // Even number of fences: the cut block is cleanly closed before the mark and reopened after.
+    expect(fenceCount % 2).toBe(0);
+    expect(out).toContain('Final conclusion.');
+  });
 });

@@ -10,6 +10,12 @@ describe('segment', () => {
     expect(kept).toEqual(['`npm test`', '```js\nconst a = 1;\n```', 'https://example.com/x', '](https://d.io/a)', 'a@b.co']);
     expect(parts.map((p) => p.text).join('')).toContain('Şunu çalıştır: `npm test` sonra');
   });
+
+  it('keeps display and inline LaTeX math out of translation without catching plain currency', () => {
+    const parts = segment('Formül $$\\sum_{i=1}^n x_i$$ ve $E = mc^2$ ile $\\alpha$ burada; fiyat $5 ve $10 arası.');
+    const kept = parts.filter((p) => !p.translate).map((p) => p.text);
+    expect(kept).toEqual(['$$\\sum_{i=1}^n x_i$$', '$E = mc^2$', '$\\alpha$']);
+  });
 });
 
 describe('translateMessage', () => {

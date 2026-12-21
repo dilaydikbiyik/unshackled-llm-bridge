@@ -80,9 +80,13 @@ export function createTransferPackageBuilder(context: ForkContext): TransferPack
     const original = messagesInScope(conversation, cutIndex, scope, relayedThrough?.(target));
     // Translated before trimming, so the budget is measured on what is sent.
     // A summary is written fresh, so there is nothing to translate there.
-    const compacted = compact && mode !== 'summary' ? await compactSlice(original) : null;
+    const compactOutcome = compact && mode !== 'summary' ? await compactSlice(original) : null;
+    const compacted = compactOutcome?.status === 'compacted' ? compactOutcome.messages : null;
     const slice = compacted ?? original;
-    const documents = await documentsFor(documentIds, slice);
+    // Rank document sections against both original and translated text so a
+    // non-English document still matches when the chat is translated to English
+    // (cross-lingual retrieval mismatch, Gupta et al. 2025).
+    const documents = await documentsFor(documentIds, compacted ? [...original, ...compacted] : original);
     const withDocuments = (text: string) => (documents ? `${text}\n\n${documents}` : text);
     const documentTokens = documents ? estimateTokens(documents) : 0;
     const base = {
@@ -93,11 +97,11 @@ export function createTransferPackageBuilder(context: ForkContext): TransferPack
       ...(compacted && context.compact ? { translationNote: translationNote(context.compact.from) } : {}),
     };
     const compactInfo = compact
-      ? compacted
+      ? compactOutcome?.status === 'compacted'
         ? { uncompactedTokens: sliceTokens(mode === 'trimmed' ? trimToBudget(original).messages : original) + documentTokens }
-        : mode === 'summary'
-          ? {}
-          : { compactFailed: true }
+        : compactOutcome?.status === 'failed'
+          ? { compactFailed: true }
+          : {}
       : {};
 
     if (mode === 'summary') {
@@ -146,15 +150,24 @@ export function createTransferPackageBuilder(context: ForkContext): TransferPack
     return { text, estimatedTokens, ...compactInfo };
   };
 
-  /** The slice with its earlier messages in English, or null if that is not possible. */
-  async function compactSlice(slice: ChatMessage[]): Promise<ChatMessage[] | null> {
-    if (!context.compact || context.compact.from === 'en') return null;
+  /**
+   * Translates earlier messages to English when doing so actually saves tokens.
+   * Regression guard (Çolak 2026): if the translated slice is not smaller than
+   * the original, keep the original untouched instead of paying translation
+   * risk for zero gain.
+   */
+  async function compactSlice(
+    slice: ChatMessage[],
+  ): Promise<{ status: 'compacted'; messages: ChatMessage[] } | { status: 'kept' } | { status: 'failed' }> {
+    if (!context.compact || context.compact.from === 'en') return { status: 'failed' };
     const translate = await context.compact.translator();
-    if (!translate) return null;
+    if (!translate) return { status: 'failed' };
     try {
-      return await compactMessages(slice, translate);
+      const translated = await compactMessages(slice, translate);
+      if (sliceTokens(translated) >= sliceTokens(slice)) return { status: 'kept' };
+      return { status: 'compacted', messages: translated };
     } catch {
-      return null;
+      return { status: 'failed' };
     }
   }
 

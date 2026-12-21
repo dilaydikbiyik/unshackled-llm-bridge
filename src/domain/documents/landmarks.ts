@@ -157,15 +157,33 @@ function firstWords(text: string): string {
   return words.length > 0 ? `${words}…` : '';
 }
 
+/** Common glue words in English and Turkish that should not drive section ranking. */
+const QUERY_STOP_STEMS = new Set([
+  'about', 'after', 'again', 'being', 'could', 'every', 'first', 'other', 'shall', 'shoul',
+  'since', 'still', 'their', 'there', 'these', 'thing', 'think', 'those', 'under', 'using',
+  'where', 'which', 'while', 'would', 'pleas', 'thank', 'hello', 'thats', 'whats',
+  // Turkish (5-char stems)
+  'ancak', 'bunun', 'çünkü', 'daha ', 'değil', 'diğer', 'fakat', 'göre ', 'hangi', 'hatta',
+  'hemen', 'içind', 'kadar', 'kendi', 'nasıl', 'neden', 'olara', 'olduğ', 'olmak', 'olsun',
+  'öncek', 'sadec', 'şekil', 'sonra', 'şunun', 'tümün', 'üzere', 'yada ', 'yalnı', 'yapar',
+]);
+
+/** Case-folds Unicode text while normalizing Turkish dotted 'İ' cleanly to 'i'. */
+function fold(text: string): string {
+  return text.toLowerCase().replace(/\u0307/g, '');
+}
+
 /**
  * Word stems, compared by their first five letters: Turkish and other
  * agglutinative languages put the grammar on the end of the word, so
  * "yöntemi", "yöntemde" and "yöntemler" are the same word for this purpose.
  */
-function stems(text: string): Set<string> {
+function stems(text: string, dropStop = false): Set<string> {
   const out = new Set<string>();
-  for (const word of text.toLocaleLowerCase().match(/\p{L}[\p{L}\p{N}]{3,}/gu) ?? []) {
-    out.add(word.slice(0, 5));
+  for (const word of fold(text).match(/\p{L}[\p{L}\p{N}]{3,}/gu) ?? []) {
+    const stem = word.slice(0, 5);
+    if (dropStop && QUERY_STOP_STEMS.has(stem)) continue;
+    out.add(stem);
   }
   return out;
 }
@@ -191,13 +209,24 @@ function referencedLandmarks(text: string): Set<string> {
   return new Set([...text.matchAll(/§\s?(\d+)/gu)].map((m) => `§${m[1]!}`));
 }
 
+/** True when `title` begins with section number `num` followed by a boundary, so "2" never matches "20". */
+function matchesSectionNumber(title: string, num: string): boolean {
+  if (!title.startsWith(num)) return false;
+  const next = title[num.length];
+  return next === undefined || !/[0-9]/.test(next);
+}
+
 /**
  * The sections the conversation is about, best first: those it names
  * outright (a page, a section number, a landmark), then those sharing the
- * most words with it, weighted by how rare the word is in the document.
+ * most words with it, weighted by how rare the word is in the document and
+ * boosting terms from the recent tail of the conversation.
  */
 export function rankSections(sections: Section[], conversation: string): Section[] {
-  const asked = stems(conversation);
+  const asked = stems(conversation, true);
+  // The tail of a long conversation reflects what the user is working on now.
+  const recentTail = conversation.length > 200 ? conversation.slice(Math.floor(conversation.length * 0.7)) : '';
+  const recent = recentTail ? stems(recentTail, true) : new Set<string>();
   const pages = referencedPages(conversation);
   const titles = referencedTitles(conversation);
   const landmarks = referencedLandmarks(conversation);
@@ -209,17 +238,22 @@ export function rankSections(sections: Section[], conversation: string): Section
   for (const set of sectionStems) for (const stem of set) spread.set(stem, (spread.get(stem) ?? 0) + 1);
 
   const scored = sections.map((section, i) => {
-    let score = 0;
+    let lexical = 0;
     for (const stem of sectionStems[i]!) {
-      if (asked.has(stem)) score += Math.log(1 + sections.length / (spread.get(stem) ?? 1));
+      if (!asked.has(stem)) continue;
+      const idf = Math.log(1 + sections.length / (spread.get(stem) ?? 1));
+      lexical += recent.has(stem) ? idf * 1.5 : idf;
     }
     // Density, not length: a long section shares more words by being long.
-    score /= Math.sqrt(1 + section.tokens / 200);
-    const named =
-      landmarks.has(section.id) ||
-      titles.some((n) => section.title.startsWith(n)) ||
-      [...pages].some((p) => p >= section.firstPage && p <= section.lastPage);
-    return { section, score: named ? Number.POSITIVE_INFINITY : score };
+    lexical /= Math.sqrt(1 + section.tokens / 200);
+    let namedHits = 0;
+    if (landmarks.has(section.id)) namedHits += 1;
+    if (titles.some((n) => matchesSectionNumber(section.title, n))) namedHits += 1;
+    if ([...pages].some((p) => p >= section.firstPage && p <= section.lastPage)) namedHits += 1;
+    // Named sections always outrank unnamed ones, and ties break by how many
+    // explicit references hit plus lexical relevance.
+    const score = namedHits > 0 ? namedHits * 1000 + lexical : lexical;
+    return { section, score };
   });
   return scored
     .filter((s) => s.score > 0)
@@ -239,20 +273,44 @@ export interface PreparedDocument {
 
 /**
  * Chooses what of each document goes along, within the budget shared by all
- * of them. A small document goes whole. Otherwise its sections are taken in
- * order of relevance until its share of the budget is spent.
+ * of them. Small documents go whole and return their unused share to larger
+ * documents (water-filling), rather than leaving budget idle.
  */
 export function prepareDocuments(
   documents: ExtractedDocument[],
   conversation: string,
   budget = DOCUMENT_TOKEN_BUDGET,
 ): PreparedDocument[] {
-  const share = documents.length > 0 ? Math.floor(budget / documents.length) : 0;
-  return documents.map((document) => {
+  const analyzed = documents.map((document, index) => {
     const sections = sectionize(document);
     const fullTokens = sections.reduce((n, s) => n + s.tokens, 0);
+    return { document, index, sections, fullTokens };
+  });
+
+  // Water-fill budget across documents: smallest first, so a short note never
+  // caps a long PDF to half the shared budget.
+  const shares = new Array<number>(analyzed.length).fill(0);
+  const whole = new Array<boolean>(analyzed.length).fill(false);
+  const bySize = [...analyzed].sort((a, b) => a.fullTokens - b.fullTokens);
+  let remainingBudget = budget;
+  let remainingDocs = bySize.length;
+  for (const item of bySize) {
+    const fairShare = Math.floor(remainingBudget / Math.max(remainingDocs, 1));
+    if (item.fullTokens <= Math.min(fairShare, WHOLE_DOCUMENT_TOKENS) || item.fullTokens <= fairShare / 2) {
+      shares[item.index] = item.fullTokens;
+      whole[item.index] = true;
+      remainingBudget -= item.fullTokens;
+    } else {
+      shares[item.index] = fairShare;
+      remainingBudget -= fairShare;
+    }
+    remainingDocs -= 1;
+  }
+
+  return analyzed.map(({ document, index, sections, fullTokens }) => {
+    const share = shares[index] ?? 0;
     const included = new Set<string>();
-    if (fullTokens <= Math.min(share, WHOLE_DOCUMENT_TOKENS) || fullTokens <= share / 2) {
+    if (whole[index]) {
       sections.forEach((s) => included.add(s.id));
     } else {
       // The outline itself costs about a dozen tokens a line.
