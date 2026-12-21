@@ -4,13 +4,14 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & publish browser release zips
+  build-web:
+    name: Verify & package Chromium / Firefox / Safari source
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,11 +25,68 @@ jobs:
       - run: npm run verify
       - run: npm run package
 
-      - name: Create GitHub Release with Chromium, Firefox, and Safari bundles
+      - name: Upload web browser zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-zips
+          path: release/*.zip
+          retention-days: 7
+
+  build-safari-macos:
+    name: Build ready-to-run Safari macOS .app (Xcode)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Convert WebExtension to Xcode project & build macOS .app
+        run: |
+          npm run build:safari -- --xcode
+          PROJ=$(find dist-safari-xcode -maxdepth 3 -name "*.xcodeproj" | head -n 1)
+          echo "Using Xcode project: $PROJ"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme "Unshackled LLM Bridge" \
+            -configuration Release \
+            -derivedDataPath dist-safari-build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" \
+            build
+          APP=$(find dist-safari-build/Build/Products/Release -maxdepth 2 -name "*.app" | head -n 1)
+          echo "Built Safari app: $APP"
+          mkdir -p release-safari
+          VERSION=$(node -p "require('./package.json').version")
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "release-safari/Unshackled-LLM-Bridge-Safari-macOS-${VERSION}.zip"
+          ls -lh release-safari/
+
+      - name: Upload Safari macOS app zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: safari-macos-app
+          path: release-safari/*.zip
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-web, build-safari-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create GitHub Release with all browser bundles
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            release/unshackled-llm-bridge-chromium-*.zip
-            release/unshackled-llm-bridge-firefox-*.zip
-            release/unshackled-llm-bridge-safari-*.zip
+          files: release-assets/*.zip

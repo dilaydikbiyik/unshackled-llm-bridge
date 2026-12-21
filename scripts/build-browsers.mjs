@@ -105,6 +105,7 @@ function buildSafari() {
 
   if (runXcode) {
     const xcodeOut = join(root, 'dist-safari-xcode');
+    rmSync(xcodeOut, { recursive: true, force: true });
     execFileSync(
       '/usr/bin/xcrun',
       [
@@ -112,6 +113,8 @@ function buildSafari() {
         out,
         '--macos-only',
         '--no-prompt',
+        '--no-open',
+        '--force',
         '--project-location',
         xcodeOut,
         '--app-name',

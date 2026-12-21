@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] — 2026-12-21
+
+### Added
+- **Automated ready-to-run Safari macOS `.app` release builds (`.github/workflows/release.yml`).**
+  Release CI now runs a `macos-latest` Xcode job (`--no-open --force` in
+  `scripts/build-browsers.mjs`) that compiles `Unshackled LLM Bridge.app` and attaches
+  `Unshackled-LLM-Bridge-Safari-macOS-<version>.zip` to every GitHub Release alongside the
+  Chromium, Firefox, and Safari source bundles — so neither users nor maintainers need Xcode
+  installed locally.
+
 ## [1.3.2] — 2026-12-21
 
 ### Fixed
