@@ -1,6 +1,6 @@
 # unshackled-llm-bridge — progress (handoff)
 
-Updated: 2027-01-01
+Updated: 2027-01-02
 
 ## Where it stands
 
@@ -15,12 +15,15 @@ Updated: 2027-01-01
 
 ## Next step
 
-- On branch `fix/safari-packaging`: `.github/workflows/release.yml` now builds the Safari app universal (arm64 + x86_64), for macOS 13.0+,
-  with the release version; `docs/cross-browser.md` states requirements and that Safari resets "Allow Unsigned Extensions" on quit.
-- **Not yet built:** no Xcode on this Mac. Push a branch and run the Release workflow by hand (`workflow_dispatch`;
-  publishing is tag-only), then check `LSMinimumSystemVersion`, `lipo -archs` and the version in the artifact. Then release 1.3.5.
-- Published 1.3.4 Safari zip still needs macOS 26.5+ on Apple silicon and shows version 1.0. Inspected 2027-01-01
-  (checksum, signature, bundled scripts fine), not yet run in Safari.
+- **1.4.0 is committed on `main`, not yet published:** archive import (ChatGPT/Claude exports), ZIP backup and restore,
+  HTML/PDF, continue/delete/filter, message picking, one-click Grok/Perplexity/Copilot/Mistral, and the fixes in `CHANGELOG.md`.
+- To publish: the user pushes `main`, then the `v1.4.0` tag; the tag starts the release build. If GitHub drops the macOS job,
+  rerun the failed job: nothing is published until it passes.
+- Safari packaging fix is verified (run 53204537705: macOS 13.0+, universal, right version). Not yet run inside Safari.
+- **Not verified live:** imports were tested on files shaped like the providers' exports, not real ones; the four
+  one-click sites were not opened with the extension (only their addresses were checked).
+- `e2e/panel.spec.ts` "archive: records" sometimes takes ~32 s; it did before this work too.
+- Work directly on `main`; `fix/safari-packaging` is merged and can be deleted (local + GitHub).
 
 ## Owner steps
 

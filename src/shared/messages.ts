@@ -1,4 +1,6 @@
+import type { ArchiveEntry } from '@domain/archive/import';
 import type { BridgeConversation } from '@domain/conversation/schema';
+import type { ForkNote } from '@domain/export';
 import type { MemoryProfile } from '@domain/memory/distil';
 import type { PlatformId } from '@domain/platforms';
 import type { AdapterHealth } from '@shared/health';
@@ -90,6 +92,19 @@ export interface ArchiveHit {
   updatedAt: string;
 }
 
+/** One piece of the archive; `next` is passed back to read the one after it. */
+export interface ArchivePage {
+  items: (ArchiveEntry & { forks: ForkNote[] })[];
+  next?: string;
+}
+
+/** `kept` counts conversations the archive already held in full. */
+export interface ImportSummary {
+  added: number;
+  updated: number;
+  kept: number;
+}
+
 export type ExportFormat = 'markdown' | 'json';
 
 export interface ExportedFile {
@@ -176,7 +191,15 @@ export interface MessageContract {
   'attachment/rekey': { request: { from: string; to: string }; response: { moved: number } };
   'attachment/get': { request: { id: string }; response: AttachmentPayload | null };
   'archive/save': { request: { conversation: BridgeConversation }; response: Ack };
-  'archive/search': { request: { query: string }; response: ArchiveHit[] };
+  'archive/search': {
+    request: { query: string; platform?: PlatformId };
+    response: ArchiveHit[];
+  };
+  'archive/page': { request: { after?: string }; response: ArchivePage };
+  'archive/import': { request: { entries: ArchiveEntry[] }; response: ImportSummary };
+  'archive/delete': { request: { id: string }; response: Ack };
+  /** Opens a new chat on `target` with an archived conversation as its context. */
+  'archive/continue': { request: { id: string; target: PlatformId }; response: Ack };
   'memory/distil': { request: Record<never, never>; response: MemoryProfile };
   'archive/export': { request: { id: string; format: ExportFormat }; response: ExportedFile | null };
   'compare/start': {

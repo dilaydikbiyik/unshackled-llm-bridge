@@ -4,7 +4,9 @@ import { MAX_ATTACHMENT_BYTES } from '@domain/attachments';
 import { serializeConversation } from '@domain/conversation/serializer';
 import { conversationToMarkdown, exportFilename } from '@domain/export';
 import { distilMemory } from '@domain/memory/distil';
-import { platformIds, platformInfo, type PlatformId } from '@domain/platforms';
+import { platformIds, platformInfo, platformLabel, type PlatformId } from '@domain/platforms';
+import { trimToBudget } from '@domain/wrap/limits';
+import { wrapForTarget } from '@domain/wrap/templates';
 import { base64ToBytes, bytesToBase64 } from '@shared/base64';
 import { readComparisons, writeComparisons } from '@shared/comparisons';
 import type { AdapterHealth } from '@shared/health';
@@ -30,6 +32,9 @@ export type RepoPort = Pick<
   | 'getConversation'
   | 'searchConversations'
   | 'listConversations'
+  | 'importConversations'
+  | 'readArchivePage'
+  | 'deleteConversation'
   | 'recordFork'
   | 'listForksFrom'
 >;
@@ -174,7 +179,45 @@ export function createHandlers(deps: BackgroundDeps): HandlerMap {
       return { ok: true };
     },
 
-    'archive/search': ({ query }) => deps.repo.searchConversations(query),
+    'archive/search': ({ query, platform }) => deps.repo.searchConversations(query, platform),
+
+    'archive/page': ({ after }) => deps.repo.readArchivePage(after),
+
+    'archive/import': async ({ entries }) => {
+      // The same opt-in as visiting: nothing enters an archive that is off.
+      if (!(await deps.getSettings()).archiveEnabled) throw new Error('archive-off');
+      return deps.repo.importConversations(entries);
+    },
+
+    'archive/delete': async ({ id }) => {
+      await deps.repo.deleteConversation(id);
+      return { ok: true };
+    },
+
+    'archive/continue': async ({ id, target }) => {
+      const conversation = await deps.repo.getConversation(id);
+      if (!conversation) return { ok: false };
+      const { sourcePlatform, model } = conversation;
+      // A file holds the whole history; a message box has a limit.
+      const { messages, trimmedCount, truncatedCount } = platformInfo(target).acceptsFileUpload
+        ? { messages: conversation.messages, trimmedCount: 0, truncatedCount: 0 }
+        : trimToBudget(conversation.messages);
+      const text = wrapForTarget(
+        { sourcePlatform, messages, trimmedCount, truncatedCount, ...(model ? { model } : {}) },
+        target,
+      );
+      await deps.repo.recordFork(
+        {
+          sourceConversationId: id,
+          sourcePlatform,
+          cutIndex: conversation.messages.length - 1,
+        },
+        target,
+      );
+      const title = conversation.title ?? 'archived conversation';
+      await parkWebHandoff(deps, now, target, text, platformLabel(sourcePlatform), title);
+      return { ok: true };
+    },
 
     // Distilled in the worker, where the archive lives. Nothing leaves the
     // browser: the profile is counted from the user's own conversations.

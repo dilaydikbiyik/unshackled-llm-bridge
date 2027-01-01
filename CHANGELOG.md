@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2027-01-02
+
+### Added
+- **Import your history.** The archive reads the official data exports of ChatGPT and Claude (ZIP or
+  `conversations.json`, split files included), so past chats are searchable without visiting each one.
+- **Download and restore the archive.** One ZIP with a Markdown note per conversation (front matter for
+  Obsidian) and a backup that can be imported again. A longer copy is never replaced by a shorter one.
+- **HTML and PDF export** of a conversation. PDF goes through the browser's print dialog.
+- **Continue an archived conversation** on any platform, delete one, and filter the archive by platform.
+- **Pick messages** in the fork dialog: transfer only the ones you tick.
+- **Grok, Perplexity, Copilot and Mistral** can be added in one click. They are read by the same
+  heuristics as any added site.
+
+### Fixed
+- Adding `perplexity.ai`, the panel's own example, granted a host the site redirects away from, so the
+  extension never ran there. Known addresses now resolve to the one the site uses.
+- Forking "up to this message" recorded the whole conversation as delivered, so the next "only new
+  messages" transfer left out the turns in between.
+- Changing an option in the fork dialog while a package was being built could show, and send, the
+  older package.
+- Archive search stopped after the 500 most recent conversations, and missed text containing quotes.
+- Side panel text fields ran past the right edge.
+- The Safari app required macOS 26.5 on Apple silicon and called itself version 1.0. It is now
+  universal, runs on macOS 13 and later, and carries the release version.
+
 ## [1.3.4] — 2026-12-21
 
 ### Fixed

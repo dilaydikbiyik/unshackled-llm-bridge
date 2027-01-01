@@ -482,3 +482,21 @@ and those limits are the project's ground.
     added `isSafeAppName` / `safeExternalUrl` / 50 MB session read cap / prototype-pollution guards.
   - Code-quality pass: extracted shared `src/bridge/handoff.ts` (removing 3-way duplication across
     `cli.ts`, `mcp-server.ts`, and `native-host.ts`) and removed redundant `bridge/pull-capsule`.
+
+---
+
+## Session log — 2027-01-02
+
+Compared with ThreadPort, ContextBridge, MoveChat, AI Exporter, AI Chat Exporter, Chatport and PolyCode Chat Bridge
+(store listings, self-reported). Gaps closed:
+
+- [x] Import of ChatGPT and Claude data exports, archive ZIP and restore
+- [x] HTML and PDF export, continue from the archive, delete, platform filter
+- [x] Message picking in the fork dialog
+- [x] One-click Grok, Perplexity, Copilot, Mistral
+- [x] Fixed on the way: wrong Perplexity/Copilot hosts, relay point after a partial fork, overlapping package builds,
+      search limited to 500 conversations, overflowing panel fields
+- [x] Safari packaging verified on trial build 53204537705: macOS 13.0+, arm64 + x86_64, version 1.3.4
+
+Left out on purpose: Notion sync (sends conversations to a server), auto-send, a prompt library (no evidence of demand
+in the listings found), and teach-by-pointing (still waiting for a real misread).

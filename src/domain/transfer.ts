@@ -33,8 +33,9 @@ export interface TransferPackage {
  *                    these two conversations. This is what turns a one-off
  *                    hand-off into a relay: two assistants kept in step over
  *                    several exchanges, each told only what it has missed.
+ * - `selected`     — only the messages the user ticked
  */
-export type TransferScope = 'whole' | 'upToMessage' | 'sinceLast';
+export type TransferScope = 'whole' | 'upToMessage' | 'sinceLast' | 'selected';
 
 /**
  * How the context reaches the target.
@@ -52,6 +53,8 @@ export interface TransferRequest {
   target: PlatformId;
   mode: TransferMode;
   scope: TransferScope;
+  /** The ticked messages, by index. Read only when the scope is `selected`. */
+  selected?: readonly number[];
   delivery: TransferDelivery;
   personaText?: string;
   /**

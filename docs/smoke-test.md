@@ -72,3 +72,11 @@ Edge cases, once per release:
 Automating part 2 with Playwright against the live sites is deliberately not done: it would need
 stored credentials for three accounts, which contradicts the project's local-only design
 ([ADR 001](adr/001-local-only.md)). Part 1 is the automatable half, and it needs no login.
+
+## Archive and added sites (needs real accounts)
+
+- [ ] Import a real ChatGPT data export and a real Claude data export; the counts look right and an old chat is found.
+- [ ] Download the archive ZIP and open a note in Obsidian.
+- [ ] PDF / print opens the print dialog from the side panel.
+- [ ] Add Grok, Perplexity, Copilot and Mistral from the one-click buttons; on each, Fork reads both sides and a
+      transfer fills the composer.

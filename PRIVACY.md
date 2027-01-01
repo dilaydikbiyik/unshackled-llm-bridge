@@ -50,6 +50,8 @@ to the author:
 ## Archiving is opt-in
 
 Conversations you visit are archived locally **only** after you enable archiving in the side panel.
+Export files you choose to import are read on your device and stored in the same local archive.
+You can delete an archived conversation from the same list.
 It is off by default. Turning it off stops new archiving; existing entries stay until you remove
 them or uninstall.
 

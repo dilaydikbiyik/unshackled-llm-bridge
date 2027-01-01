@@ -52,7 +52,7 @@ export interface ForkDialogOptions {
    * is a fact about one pair: a platform that has seen nothing must not be
    * offered the latest turns alone.
    */
-  scopeCounts: (target: PlatformId) => Record<TransferScope, number>;
+  scopeCounts: (target: PlatformId) => Record<Exclude<TransferScope, 'selected'>, number>;
   /**
    * Set when this conversation began as a fork of another. Offered as a target
    * of its own: the answer goes back to the chat that asked for it, rather
@@ -63,6 +63,8 @@ export interface ForkDialogOptions {
     target: PlatformId;
     text: string;
     scope: TransferScope;
+    /** The ticked messages, set only for the `selected` scope. */
+    selected?: readonly number[];
     /** Present when the context travels as a file the controller must store. */
     contextFile?: { name: string; text: string };
     /** Set when the package is going back to the conversation it came from. */
@@ -80,6 +82,7 @@ export interface ForkDialogOptions {
     label: string;
     text: string;
     scope: TransferScope;
+    selected?: readonly number[];
     personaText?: string;
   }) => Promise<void>;
 }
@@ -118,6 +121,11 @@ const STYLES = html`<style>
   .add-doc { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; font-size: 12px; font-weight: 500; }
   .add-doc input { display: none; }
   .panel.dropping { outline: 2px dashed #534ab7; outline-offset: -6px; }
+  .pick-list { max-height: 190px; overflow: auto; display: flex; flex-direction: column; gap: 5px; padding: 8px; border: 1px solid rgba(127,127,127,0.35); border-radius: 8px; }
+  .pick-list[hidden] { display: none; }
+  .pick-list .check { margin: 0; }
+  .pick-all { display: flex; gap: 6px; }
+  .pick-all button { padding: 3px 9px; font-size: 12px; }
   .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
   button {
     font: inherit; padding: 7px 13px; border-radius: 8px; cursor: pointer;
@@ -165,6 +173,8 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
     // Asked of the target that is actually selected — which is the origin when
     // there is one. Read from targets[0] instead, a return trip to a site that
     // takes no uploads would have tried to send it a file.
+    /** Everything ticked to begin with: unticking the odd one out is the job. */
+    selected: conversation.messages.map((m) => m.index),
     delivery: (platformInfo(firstTarget).acceptsFileUpload
       ? 'attachment'
       : 'inline') as TransferDelivery,
@@ -219,7 +229,23 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
               </option>
               <option value="whole" id="scope-whole">${t(lang, 'forkScopeWhole')}</option>
               <option value="upToMessage" id="scope-upto">${t(lang, 'forkScopeUpTo')}</option>
+              <option value="selected" id="scope-selected">${t(lang, 'forkScopeSelected')}</option>
             </select>
+            <div class="pick-list" id="pick-list" hidden>
+              <div class="pick-all">
+                <button id="pick-all">${t(lang, 'forkPickAll')}</button>
+                <button id="pick-none">${t(lang, 'forkPickNone')}</button>
+              </div>
+              ${conversation.messages.map(
+                (m) => html`<label class="check">
+                  <input type="checkbox" class="pick" value="${m.index}" checked />
+                  <span>
+                    <span class="muted">${m.role === 'user' ? t(lang, 'forkPickYou') : platformLabel(conversation.sourcePlatform)}</span>
+                    ${excerpt(m.content)}
+                  </span>
+                </label>`,
+              )}
+            </div>
           </div>
 
           <div class="field">
@@ -330,6 +356,9 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
     $('scope-whole').textContent = `${t(lang, 'forkScopeWhole')} (${String(counts.whole)})`;
     $('scope-upto').textContent = `${t(lang, 'forkScopeUpTo')} (${String(counts.upToMessage)})`;
 
+    $('scope-selected').textContent = `${t(lang, 'forkScopeSelected')} (${String(state.selected.length)})`;
+    $('pick-list').hidden = state.scope !== 'selected';
+
     // The chosen scope may have just become meaningless for this target.
     if (state.scope === 'sinceLast' && sinceCount === 0) state.scope = 'whole';
     $<HTMLSelectElement>('scope').value = state.scope;
@@ -371,9 +400,24 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
     void rebuild();
   }
 
+  // Builds overlap: a translation started for one choice can finish after the
+  // package for the next. Only the newest may fill the dialog, or the transfer
+  // would carry something other than what is selected.
+  let latestBuild = 0;
+
   async function rebuild(): Promise<void> {
+    latestBuild += 1;
+    const build = latestBuild;
     refreshScopes();
     transferButton.disabled = true;
+    if (state.scope === 'selected' && state.selected.length === 0) {
+      state.text = '';
+      state.contextFile = undefined;
+      preview.value = '';
+      tokens.textContent = '';
+      setHtml(notice, html`<div class="warn">${t(lang, 'forkPickEmpty')}</div>`);
+      return;
+    }
     setHtml(
       notice,
       html`${state.mode === 'summary' && html`<div class="warn">${t(lang, 'forkSummaryLoading')}</div>`}${
@@ -385,12 +429,14 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
       target: state.target,
       mode: state.mode,
       scope: state.scope,
+      ...(state.scope === 'selected' ? { selected: state.selected } : {}),
       delivery: state.delivery,
       ...(state.includePersona && persona ? { personaText: persona.text } : {}),
       ...(documentIds().length > 0 ? { documentIds: documentIds() } : {}),
       ...(state.compact ? { compact: true } : {}),
     });
 
+    if (build !== latestBuild) return;
     state.text = built.text;
     state.contextFile = built.contextFile;
     preview.value = built.text;
@@ -470,6 +516,18 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
     }
     void rebuild();
   });
+  const picks = [...shadow.querySelectorAll<HTMLInputElement>('.pick')];
+  const readPicks = (): void => {
+    state.selected = picks.filter((box) => box.checked).map((box) => Number(box.value));
+    void rebuild();
+  };
+  picks.forEach((box) => box.addEventListener('change', readPicks));
+  const pickEvery = (checked: boolean) => () => {
+    picks.forEach((box) => (box.checked = checked));
+    readPicks();
+  };
+  $('pick-all').addEventListener('click', pickEvery(true));
+  $('pick-none').addEventListener('click', pickEvery(false));
   $<HTMLSelectElement>('mode').addEventListener('change', (event) => {
     state.mode = (event.target as HTMLSelectElement).value as TransferMode;
     void rebuild();
@@ -545,6 +603,7 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
         label: state.localTarget.label,
         text: state.text,
         scope: state.scope,
+        ...(state.scope === 'selected' ? { selected: state.selected } : {}),
         ...(state.includePersona && persona ? { personaText: persona.text } : {}),
       });
       return;
@@ -553,6 +612,7 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
       target: state.target,
       text: state.text,
       scope: state.scope,
+      ...(state.scope === 'selected' ? { selected: state.selected } : {}),
       ...(state.returning && options.origin ? { returnUrl: options.origin.url } : {}),
       ...(state.contextFile ? { contextFile: state.contextFile } : {}),
       // A document carried as text is not uploaded as well.
@@ -600,6 +660,12 @@ export function openForkDialog(options: ForkDialogOptions): () => void {
 
   void rebuild();
   return close;
+}
+
+/** Enough of a message to recognise it by, on one line. */
+function excerpt(content: string): string {
+  const line = content.replace(/\s+/g, ' ').trim();
+  return line.length > 90 ? `${line.slice(0, 90)}…` : line;
 }
 
 export function formatSize(bytes: number): string {

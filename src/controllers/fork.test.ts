@@ -5,6 +5,7 @@ import {
   createTransferPackageBuilder,
   exceedsTransferBudget,
   messagesInScope,
+  relayPointAfter,
   type Summarizer,
 } from './fork';
 
@@ -475,5 +476,30 @@ describe('transfer package builder — compact context', () => {
       documentIds: ['d1'],
     });
     expect(result.text).toContain('#### §2 · Etiketleme ve Hakemlik');
+  });
+});
+
+describe('picked messages', () => {
+  it('carries the ticked messages, in order, and nothing else', async () => {
+    const build = createTransferPackageBuilder({ conversation: conversation(5), cutIndex: 4, language: 'en' });
+    expect(messagesInScope(conversation(5), 4, 'selected', undefined, [3, 0]).map((m) => m.index)).toEqual([0, 3]);
+    const picked = conversation(5).messages[3]!.content;
+    const left = conversation(5).messages[2]!.content;
+    const { text } = await build({ target: 'claude', mode: 'full', scope: 'selected', selected: [0, 3], delivery: 'inline' });
+    expect(text).toContain(`>\n${picked}\n<`);
+    expect(text).not.toContain(`>\n${left}\n<`);
+  });
+});
+
+describe('how far the other side has been told', () => {
+  it('stops at the fork point, so the turns after it are still sent later', () => {
+    // It used to record the end of the conversation whatever had been sent.
+    expect(relayPointAfter(conversation(6), 2, 'upToMessage')).toBe(2);
+    expect(relayPointAfter(conversation(6), 2, 'whole')).toBe(5);
+    expect(relayPointAfter(conversation(6), 2, 'sinceLast')).toBe(5);
+  });
+
+  it('claims nothing after a hand-picked set', () => {
+    expect(relayPointAfter(conversation(6), 2, 'selected')).toBeUndefined();
   });
 });

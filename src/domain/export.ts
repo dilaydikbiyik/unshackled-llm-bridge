@@ -38,11 +38,42 @@ export function conversationToMarkdown(
   return lines.join('\n');
 }
 
-export function exportFilename(conversation: BridgeConversation, format: 'markdown' | 'json'): string {
+/**
+ * The same document with its facts as front matter, which is what Obsidian,
+ * Logseq and static-site tools index. JSON strings are valid YAML strings, so
+ * a title with quotes or colons cannot break the block.
+ */
+export function conversationToNote(
+  conversation: BridgeConversation,
+  updatedAt: string,
+  forks: ForkNote[] = [],
+): string {
+  const facts = [
+    ['title', conversation.title ?? 'Conversation'],
+    ['source', platformLabel(conversation.sourcePlatform)],
+    ...(conversation.model ? [['model', conversation.model]] : []),
+    ['created', conversation.createdAt],
+    ['updated', updatedAt],
+  ];
+  return [
+    '---',
+    ...facts.map(([key, value]) => `${key ?? ''}: ${JSON.stringify(value)}`),
+    '---',
+    '',
+    conversationToMarkdown(conversation, forks),
+  ].join('\n');
+}
+
+const EXTENSIONS = { markdown: 'md', json: 'json', html: 'html' } as const;
+
+export function exportFilename(
+  conversation: BridgeConversation,
+  format: keyof typeof EXTENSIONS,
+): string {
   const base = (conversation.title ?? conversation.id)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `${base || 'conversation'}.${format === 'markdown' ? 'md' : 'json'}`;
+  return `${base || 'conversation'}.${EXTENSIONS[format]}`;
 }

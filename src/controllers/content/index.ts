@@ -11,6 +11,7 @@ import {
   createTransferPackageBuilder,
   exceedsTransferBudget,
   messagesInScope,
+  relayPointAfter,
 } from '@controllers/fork';
 import { t, type Lang } from '@shared/i18n';
 import { launchableAgents } from '@domain/bridge/agents';
@@ -297,7 +298,7 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
             : messagesInScope(conversation, messageIndex, 'sinceLast', relayed).length,
       };
     },
-    onTransfer: async ({ target, text, scope, contextFile, returnUrl, attachmentIds }) => {
+    onTransfer: async ({ target, text, scope, selected, contextFile, returnUrl, attachmentIds }) => {
       // The context travels as a file: store it, then reference it like any
       // other attachment so the target replays it through the same path.
       const contextId = contextFile
@@ -305,9 +306,9 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
         : null;
       // The pair is now in step up to here, so the next leg carries only what
       // comes after it.
-      const lastIndex = conversation.messages.at(-1)?.index;
-      if (lastIndex !== undefined) {
-        await markRelayed(conversationKey(adapter.platform), target, lastIndex);
+      const relayedTo = relayPointAfter(conversation, messageIndex, scope);
+      if (relayedTo !== undefined) {
+        await markRelayed(conversationKey(adapter.platform), target, relayedTo);
       }
 
       await sendToBackground({
@@ -329,14 +330,19 @@ async function openDialogFor(adapter: PlatformAdapter, pointed: number | 'last')
             sourceUrl: location.href,
             // A whole-conversation fork branches from the end, not from the
             // message the dialog happened to be opened from.
-            cutIndex: scope === 'whole' ? conversation.messages.length - 1 : messageIndex,
+            cutIndex:
+              scope === 'whole'
+                ? conversation.messages.length - 1
+                : scope === 'selected'
+                  ? (selected?.at(-1) ?? messageIndex)
+                  : messageIndex,
           },
         },
       });
     },
     localTargets,
-    onLaunchLocalTarget: async ({ agentId, label, text, scope, personaText }) => {
-      const slice = messagesInScope(conversation, messageIndex, scope);
+    onLaunchLocalTarget: async ({ agentId, label, text, scope, selected, personaText }) => {
+      const slice = messagesInScope(conversation, messageIndex, scope, undefined, selected);
       const res = await sendToBackground({
         type: 'bridge/send-capsule',
         source: conversation.sourcePlatform,

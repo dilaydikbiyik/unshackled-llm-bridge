@@ -3,16 +3,19 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createConversation, type BridgeConversation } from '@domain/conversation/schema';
 import { createDatabase } from './db';
 import {
+  deleteConversation,
   getAttachment,
   getConversation,
+  importConversations,
   listAttachments,
   listForksFrom,
+  readArchivePage,
   recordFork,
   rekeyAttachments,
   saveAttachment,
   saveConversation,
   searchConversations,
-  SEARCH_SCAN_LIMIT,
+  SEARCH_BATCH,
   useDatabase,
 } from './repo';
 
@@ -110,7 +113,7 @@ describe('archive', () => {
 
   it('bounds the number of results', async () => {
     for (let i = 0; i < 5; i += 1) await saveConversation(conversation(`claude-${10 + i}`, ['x', 'y']));
-    expect(await searchConversations('', 3)).toHaveLength(3);
+    expect(await searchConversations('', undefined, 3)).toHaveLength(3);
   });
 });
 
@@ -130,21 +133,31 @@ describe('fork lineage', () => {
 });
 
 /**
- * An archive gets slower the longer it is used unless the search is bounded.
- * Every record used to be parsed from JSON, so a query that matched nothing
- * parsed the lot.
+ * The search used to stop after the 500 most recent conversations. An imported
+ * history is longer than that, and "no results" for something the archive
+ * holds is a wrong answer.
  */
-describe('search cost', () => {
-  it('reads only the most recent conversations', async () => {
-    for (let i = 0; i < SEARCH_SCAN_LIMIT + 20; i += 1) {
-      await saveConversation(
-        conversation(`c-${String(i)}`, [`entry ${String(i)}`]),
-      );
-    }
-    // The oldest entries fall outside the scan, which is the trade the bound
-    // makes: a search stays fast, and it searches what people search.
-    expect(await searchConversations('entry 0')).toEqual([]);
-    expect((await searchConversations(`entry ${String(SEARCH_SCAN_LIMIT + 19)}`)).length).toBe(1);
+describe('search', () => {
+  it('reaches the oldest conversation, past the first batches', async () => {
+    const entries = Array.from({ length: SEARCH_BATCH * 2 + 20 }, (_, i) => ({
+      conversation: conversation(`c-${String(i)}`, [`entry ${String(i)}.`]),
+      updatedAt: new Date(Date.UTC(2020, 0, 1) + i * 60_000).toISOString(),
+    }));
+    await importConversations(entries);
+    expect((await searchConversations('entry 0.')).map((h) => h.id)).toEqual(['c-0']);
+    expect(await searchConversations('not there')).toEqual([]);
+  });
+
+  it('finds text that JSON stores escaped', async () => {
+    await saveConversation(conversation('c-quote', ['He said "ship it" today']));
+    expect((await searchConversations('"ship it"')).map((h) => h.id)).toEqual(['c-quote']);
+  });
+
+  it('narrows to one platform', async () => {
+    await saveConversation(conversation('c-1', ['postgres']));
+    await saveConversation({ ...conversation('g-1', ['postgres']), sourcePlatform: 'gemini' });
+    expect((await searchConversations('postgres', 'gemini')).map((h) => h.id)).toEqual(['g-1']);
+    expect((await searchConversations('', 'claude')).map((h) => h.id)).toEqual(['c-1']);
   });
 
   it('still finds a match by message text and by title', async () => {
@@ -246,5 +259,59 @@ describe('a transcript the extension wrote', () => {
   it('leaves a user’s own file unmarked', async () => {
     const meta = await saveAttachment(input('chatgpt:/c/u'), new Uint8Array([1]));
     expect(meta.generated).toBeUndefined();
+  });
+});
+
+describe('moving the archive in and out', () => {
+  const entry = (id: string, messages: string[]) => ({
+    conversation: conversation(id, messages),
+    updatedAt: '2025-01-01T00:00:00.000Z',
+  });
+
+  it('keeps the original date of what it imports', async () => {
+    await importConversations([entry('old', ['a'])]);
+    expect((await searchConversations(''))[0]?.updatedAt).toBe('2025-01-01T00:00:00.000Z');
+  });
+
+  it('never replaces a longer copy with a shorter one', async () => {
+    await saveConversation(conversation('x', ['a', 'b', 'c']));
+    await saveConversation(conversation('y', ['a']));
+    const summary = await importConversations([entry('x', ['a']), entry('y', ['a', 'b']), entry('z', ['a'])]);
+    expect(summary).toEqual({ added: 1, updated: 1, kept: 1 });
+    expect((await getConversation('x'))?.messages).toHaveLength(3);
+    expect((await getConversation('y'))?.messages).toHaveLength(2);
+  });
+
+  it('pages through everything exactly once, with its forks', async () => {
+    const ids = Array.from({ length: 230 }, (_, i) => `p-${String(i).padStart(3, '0')}`);
+    await importConversations(ids.map((id) => entry(id, ['a'])));
+    await recordFork({ sourceConversationId: 'p-000', sourcePlatform: 'claude', cutIndex: 0 }, 'gemini');
+
+    const seen: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await readArchivePage(after);
+      if (!after) expect(page.items[0]?.forks).toMatchObject([{ targetPlatform: 'gemini' }]);
+      seen.push(...page.items.map((i) => i.conversation.id));
+      after = page.next;
+    } while (after);
+    expect(seen).toEqual(ids);
+  });
+
+  it('ends a page early when conversations are large', async () => {
+    const huge = 'x'.repeat(5_000_000);
+    await importConversations([entry('h-1', [huge]), entry('h-2', [huge])]);
+    const page = await readArchivePage();
+    expect(page.items).toHaveLength(1);
+    expect((await readArchivePage(page.next)).items[0]?.conversation.id).toBe('h-2');
+  });
+
+  it('deletes a conversation with its fork history, and nothing else', async () => {
+    await importConversations([entry('d-1', ['a']), entry('d-2', ['a'])]);
+    await recordFork({ sourceConversationId: 'd-1', sourcePlatform: 'claude', cutIndex: 0 }, 'gemini');
+    await deleteConversation('d-1');
+    expect(await getConversation('d-1')).toBeNull();
+    expect(await listForksFrom('d-1')).toEqual([]);
+    expect(await getConversation('d-2')).not.toBeNull();
   });
 });

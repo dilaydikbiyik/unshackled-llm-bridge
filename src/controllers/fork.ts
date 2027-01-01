@@ -70,6 +70,7 @@ export function createTransferPackageBuilder(context: ForkContext): TransferPack
     target,
     mode,
     scope,
+    selected,
     delivery,
     personaText,
     documentIds,
@@ -77,7 +78,13 @@ export function createTransferPackageBuilder(context: ForkContext): TransferPack
   }: TransferRequest): Promise<TransferPackage> => {
     // Resolved per request: the dialog lets the user switch scope without the
     // controller rebuilding the builder.
-    const original = messagesInScope(conversation, cutIndex, scope, relayedThrough?.(target));
+    const original = messagesInScope(
+      conversation,
+      cutIndex,
+      scope,
+      relayedThrough?.(target),
+      selected,
+    );
     // Translated before trimming, so the budget is measured on what is sent.
     // A summary is written fresh, so there is nothing to translate there.
     const compactOutcome = compact && mode !== 'summary' ? await compactSlice(original) : null;
@@ -198,13 +205,32 @@ export function messagesInScope(
   cutIndex: number,
   scope: TransferScope,
   relayedThrough?: number,
+  selected: readonly number[] = [],
 ): ChatMessage[] {
   if (scope === 'whole') return conversation.messages;
+  if (scope === 'selected') return conversation.messages.filter((m) => selected.includes(m.index));
   if (scope === 'upToMessage') return sliceUpTo(conversation, cutIndex);
   // A relay with no previous hand-off has nothing to be "since", so it carries
   // everything — the first leg of a relay is an ordinary transfer.
   if (relayedThrough === undefined) return conversation.messages;
   return conversation.messages.filter((m) => m.index > relayedThrough);
+}
+
+/**
+ * How far the other side has been told after a transfer, or undefined when it
+ * has not been brought in step. Recording the end of the conversation whatever
+ * was sent made a fork from an earlier message count the later turns as
+ * delivered, and the next relay then left them out.
+ */
+export function relayPointAfter(
+  conversation: BridgeConversation,
+  cutIndex: number,
+  scope: TransferScope,
+): number | undefined {
+  // A hand-picked set leaves gaps, so it says nothing about "everything up to".
+  if (scope === 'selected') return undefined;
+  const sent = scope === 'upToMessage' ? sliceUpTo(conversation, cutIndex) : conversation.messages;
+  return sent.at(-1)?.index;
 }
 
 /** True when the slice is large enough that the dialog should nudge trimming. */

@@ -166,10 +166,10 @@ describe('onboarding', () => {
 describe('archive', () => {
   const hit: ArchiveHit = { id: 'claude-1', sourcePlatform: 'claude', title: 'DB', snippet: 'use Postgres', updatedAt: '2026-09-11T00:00:00Z' };
 
-  it('lists hits with a platform, a date and both export formats', () => {
+  it('lists hits with a platform, a date and every export format', () => {
     const root = mount(renderHits('en', [hit]));
     expect(root.textContent).toContain('Claude · 2026-09-11');
-    expect([...root.querySelectorAll('[data-export]')].map((b) => b.getAttribute('data-export'))).toEqual(['markdown', 'json']);
+    expect([...root.querySelectorAll('[data-export]')].map((b) => b.getAttribute('data-export'))).toEqual(['markdown', 'json', 'html', 'pdf']);
     expect(mount(renderHits('en', [])).textContent).toContain('No results');
   });
 
@@ -183,6 +183,123 @@ describe('archive', () => {
     toggle.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect((await getSettings()).archiveEnabled).toBe(true);
+  });
+});
+
+describe('archive — files and actions', () => {
+  const hit: ArchiveHit = { id: 'claude-1', sourcePlatform: 'claude', title: 'DB', snippet: '', updatedAt: '2026-09-11T00:00:00Z' };
+  const conversation = {
+    schemaVersion: 1, id: 'claude-1', sourcePlatform: 'claude', title: 'DB', createdAt: '2026-09-11T00:00:00Z',
+    messages: [{ role: 'user', content: 'hi', index: 0, attachmentRefs: [] }], attachments: [],
+  };
+  const downloads: string[] = [];
+  let replies: Record<string, unknown>;
+  const sendMessage = vi.fn(async (message: { type: string }) => replies[message.type]);
+
+  function open(): HTMLElement {
+    const on = settings({ archiveEnabled: true });
+    const root = mount(renderArchive(on, [hit]));
+    bindArchive(root, on, vi.fn());
+    return root;
+  }
+  const status = (root: HTMLElement) => root.querySelector('#archive-status')!.textContent;
+
+  beforeEach(() => {
+    downloads.length = 0;
+    sendMessage.mockClear();
+    replies = { 'archive/search': [hit], 'archive/export': { filename: 'db.json', content: JSON.stringify(conversation) } };
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('downloads the whole archive, page by page', async () => {
+    const item = { conversation, updatedAt: 't', forks: [] };
+    const pages = [{ items: [item], next: 'claude-1' }, { items: [{ ...item, conversation: { ...conversation, id: 'claude-2' } }] }];
+    sendMessage.mockImplementation(async (m) => (m.type === 'archive/page' ? pages.shift() : []));
+    const root = open();
+    root.querySelector<HTMLButtonElement>('#archive-export-all')!.click();
+    await vi.waitFor(() => expect(status(root)).toContain('2'));
+    expect(downloads[0]).toMatch(/^unshackled-archive-.*\.zip$/);
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'archive/page', after: 'claude-1' });
+    sendMessage.mockImplementation(async (m) => replies[m.type]);
+  });
+
+  it('says so when there is nothing to download, and when it fails', async () => {
+    replies['archive/page'] = { items: [] };
+    const root = open();
+    const button = root.querySelector<HTMLButtonElement>('#archive-export-all')!;
+    button.click();
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    expect(status(root)).toMatch(/nothing|yok/);
+    replies['archive/page'] = { __bridgeError: 'x' };
+    button.click();
+    await vi.waitFor(() => expect(status(root)).toMatch(/did not work|başarısız/));
+    expect(downloads).toEqual([]);
+  });
+
+  async function pick(root: HTMLElement, content: string): Promise<void> {
+    const picker = root.querySelector<HTMLInputElement>('#archive-import-file')!;
+    Object.defineProperty(picker, 'files', { value: [new File([content], 'conversations.json')], configurable: true });
+    picker.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('#archive-import')!.disabled).toBe(false));
+  }
+
+  it('imports a provider export and reports what happened to it', async () => {
+    replies['archive/import'] = { added: 1, updated: 0, kept: 0 };
+    const root = open();
+    await pick(root, JSON.stringify([{ uuid: 'u', chat_messages: [{ sender: 'human', text: 'hi' }] }, { uuid: 'e', chat_messages: [] }]));
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'archive/import' }));
+    expect(status(root)).toMatch(/^1 .*1 /);
+  });
+
+  it('says it does not recognise a file, and sends nothing', async () => {
+    const root = open();
+    await pick(root, '{"a":1}');
+    expect(status(root)).toMatch(/not recognised|tanınmadı/);
+    expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'archive/import' }));
+  });
+
+  it('exports one conversation as a page, and opens the print view for PDF', async () => {
+    const print = vi.fn();
+    const tab = Object.assign(new EventTarget(), { print });
+    vi.stubGlobal('open', vi.fn(() => tab));
+    const root = open();
+    root.querySelector<HTMLButtonElement>('[data-export="html"]')!.click();
+    await vi.waitFor(() => expect(downloads).toEqual(['db.html']));
+    root.querySelector<HTMLButtonElement>('[data-export="pdf"]')!.click();
+    await vi.waitFor(() => expect(window.open).toHaveBeenCalled());
+    tab.dispatchEvent(new Event('load'));
+    expect(print).toHaveBeenCalled();
+  });
+
+  it('asks before deleting, then deletes', async () => {
+    replies['archive/delete'] = { ok: true };
+    const root = open();
+    const button = root.querySelector<HTMLButtonElement>('.archive-delete')!;
+    button.click();
+    expect(sendMessage).not.toHaveBeenCalled();
+    button.click();
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'archive/delete', id: 'claude-1' }));
+  });
+
+  it('continues a conversation on the chosen platform', () => {
+    const root = open();
+    const select = root.querySelector<HTMLSelectElement>('.archive-continue')!;
+    select.value = 'gemini';
+    select.dispatchEvent(new Event('change'));
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'archive/continue', id: 'claude-1', target: 'gemini' });
+    expect(select.value).toBe('');
+  });
+
+  it('filters by platform', async () => {
+    const root = open();
+    const filter = root.querySelector<HTMLSelectElement>('#archive-platform')!;
+    filter.value = 'claude';
+    filter.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'archive/search', query: '', platform: 'claude' }));
   });
 });
 
@@ -336,10 +453,22 @@ describe('sites', () => {
     root.querySelector<HTMLButtonElement>('#site-add')!.click();
 
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(requestOrigin).toHaveBeenCalledWith('https://perplexity.ai/*');
+    // Where the site really runs: a grant for the bare name covers nothing.
+    expect(requestOrigin).toHaveBeenCalledWith('https://www.perplexity.ai/*');
     expect((await getSettings()).customSites).toEqual([
-      { host: 'perplexity.ai', label: 'perplexity.ai' },
+      { host: 'www.perplexity.ai', label: 'Perplexity' },
     ]);
+  });
+
+  it('adds a popular site in one click, and then stops offering it', async () => {
+    const { root, onChanged } = mount(settings());
+    root.querySelector<HTMLButtonElement>('.site-preset[data-host="grok.com"]')!.click();
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+
+    const { customSites } = await getSettings();
+    expect(customSites).toEqual([{ host: 'grok.com', label: 'Grok' }]);
+    const again = mount(settings({ customSites })).root;
+    expect([...again.querySelectorAll('.site-preset')].map((b) => b.getAttribute('data-host'))).not.toContain('grok.com');
   });
 
   it('adds nothing when the user declines the permission prompt', async () => {

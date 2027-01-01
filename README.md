@@ -33,11 +33,12 @@ beside their own and mark the place where theirs stands alone.
 | **Summarize on transfer** *(optional)* | Compresses long conversations into a dense context brief before transfer — locally on your device via Chrome's built-in Summarizer API (no API key needed), or with your own Anthropic API key (browser → API directly; no middleman). |
 | **Parallel comparison** | Compose once, inject into several platforms, read the answers side by side. |
 | **Portable persona** | A "who I am, how I want answers" profile you can attach to any transfer — platform-independent memory. |
-| **Universal archive** | Opt-in local indexing of visited conversations, searchable across platforms, exportable to Markdown or JSON. |
+| **Universal archive** | Opt-in local indexing of visited conversations, searchable across platforms. Import the official ChatGPT and Claude data exports, continue any archived chat elsewhere, export one to Markdown, JSON, HTML or PDF, or download everything as a ZIP that can be restored. |
+| **Pick what travels** | The whole chat, everything up to a message, only what is new, or just the messages you tick. |
 | **Round trip** | A conversation born from a fork remembers its origin and can carry an answer back into it. |
 | **Relay** | After the first hand-off, each trip carries only the turns the other side has not seen. |
 | **Drag it out** | Pick the conversation up and drop it on another tab, window, browser or app — it arrives as an ordinary file. |
-| **Any site, including local models** | Add a host in the side panel; the generic adapter reads a chat page it has never seen by its shape. Verified against Ollama. |
+| **Any site, including local models** | Add a host in the side panel, or Grok, Perplexity, Copilot and Mistral in one click; the generic adapter reads a chat page it has never seen by its shape. Verified against Ollama. |
 | **Answer contrast** | A comparison states the common ground and marks what each answer alone claims — including polarity and numeric contradictions. |
 | **Browser-free MCP server & CLI (`ulb`)** | Bidirectional Web ↔ Local Agent handoffs (send web chats to `~/.unshackled/` from the fork dialog, pull Antigravity/Codex capsules straight into ChatGPT/Claude/Gemini/DeepSeek Web from the side panel), bidirectional skill embedding/sync, and contradiction contrast over local MCP. See [docs/agent-bridge.md](docs/agent-bridge.md). |
 

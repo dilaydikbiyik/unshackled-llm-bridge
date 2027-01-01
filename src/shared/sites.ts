@@ -2,6 +2,25 @@ import { registerCustomSites, siteIdForHost, type PlatformInfo } from '@domain/p
 import { getSettings, type CustomSiteSetting } from './settings';
 
 /**
+ * Popular chat sites, one click away. They are read by the same heuristics as
+ * any other added site; what this list contributes is the right address. Two
+ * of them redirect, and a host permission covers only the exact host: added as
+ * `perplexity.ai`, the extension never ran on `www.perplexity.ai`.
+ */
+export const SITE_PRESETS: readonly { host: string; label: string; aliases?: readonly string[] }[] = [
+  { host: 'grok.com', label: 'Grok', aliases: ['www.grok.com', 'grok.x.ai'] },
+  { host: 'www.perplexity.ai', label: 'Perplexity', aliases: ['perplexity.ai'] },
+  { host: 'copilot.com', label: 'Copilot', aliases: ['www.copilot.com', 'copilot.microsoft.com'] },
+  { host: 'chat.mistral.ai', label: 'Mistral' },
+];
+
+/** The address a known site really runs on, with its name; others unchanged. */
+export function resolveSite(host: string): CustomSiteSetting {
+  const preset = SITE_PRESETS.find((site) => site.host === host || site.aliases?.includes(host));
+  return preset ? { host: preset.host, label: preset.label } : { host, label: host };
+}
+
+/**
  * Turns the user's saved sites into registry entries. Every context — content
  * script, side panel, service worker — does this at startup, which is what
  * makes a user-added site indistinguishable from a built-in one everywhere

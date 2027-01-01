@@ -607,6 +607,71 @@ describe('fork dialog — relaying', () => {
   });
 });
 
+describe('fork dialog — picking messages', () => {
+  function open() {
+    const requests: TransferRequest[] = [];
+    const onTransfer = vi.fn(async () => undefined);
+    openForkDialog({
+      conversation: createConversation({
+        id: 'claude-5',
+        sourcePlatform: 'claude',
+        createdAt: '2026-10-08T00:00:00Z',
+        messages: ['<b>first</b>', 'second', 'third'].map((content, index) => ({
+          role: index % 2 ? ('assistant' as const) : ('user' as const), content, index, attachmentRefs: [],
+        })),
+        attachments: [],
+      }),
+      settings: { ...DEFAULT_SETTINGS, language: 'en' },
+      attachments: [],
+      buildPackage: async (request) => {
+        requests.push(request);
+        return { text: 'package', estimatedTokens: 1 };
+      },
+      showLengthWarning: false,
+      scopeCounts: () => ({ whole: 3, upToMessage: 1, sinceLast: 0 }),
+      onTransfer,
+    });
+    const root = shadowOf(FORK_DIALOG_HOST_ID)!;
+    const scope = root.querySelector<HTMLSelectElement>('#scope')!;
+    scope.value = 'selected';
+    scope.dispatchEvent(new Event('change'));
+    return { root, requests, onTransfer, transfer: root.querySelector<HTMLButtonElement>('#transfer')! };
+  }
+
+  it('lists the messages only for this scope, as text', async () => {
+    const { root } = open();
+    const list = root.querySelector<HTMLElement>('#pick-list')!;
+    expect(list.hidden).toBe(false);
+    expect(list.querySelector('b')).toBeNull();
+    expect(list.textContent).toContain('<b>first</b>');
+    const scope = root.querySelector<HTMLSelectElement>('#scope')!;
+    scope.value = 'whole';
+    scope.dispatchEvent(new Event('change'));
+    expect(list.hidden).toBe(true);
+  });
+
+  it('sends what is ticked', async () => {
+    const { root, requests, onTransfer, transfer } = open();
+    const second = root.querySelector<HTMLInputElement>('.pick[value="1"]')!;
+    second.checked = false;
+    second.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(requests.at(-1)?.selected).toEqual([0, 2]));
+    await vi.waitFor(() => expect(transfer.disabled).toBe(false));
+    transfer.click();
+    expect(onTransfer).toHaveBeenCalledWith(expect.objectContaining({ scope: 'selected', selected: [0, 2] }));
+  });
+
+  it('will not send an empty selection, even if a build was under way', async () => {
+    const { root, transfer } = open();
+    root.querySelector<HTMLButtonElement>('#pick-none')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(transfer.disabled).toBe(true);
+    expect(root.querySelector('#notice')?.textContent).toMatch(/at least one/);
+    root.querySelector<HTMLButtonElement>('#pick-all')!.click();
+    await vi.waitFor(() => expect(transfer.disabled).toBe(false));
+  });
+});
+
 /**
  * A modal has to be operable without a mouse. Escape dismisses it, Tab stays
  * inside it, and focus starts on the first decision — the target list.

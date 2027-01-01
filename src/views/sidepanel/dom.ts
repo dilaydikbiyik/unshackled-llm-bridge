@@ -17,7 +17,7 @@ export function flash(button: HTMLButtonElement, message: string, ms = 1600): vo
  * Offers text as a file download. The side panel is an extension page, so a
  * blob anchor works here (unlike inside a content script's host page).
  */
-export function downloadText(filename: string, content: string, mime: string): void {
+export function downloadFile(filename: string, content: BlobPart, mime: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
   const anchor = document.createElement('a');
   anchor.href = url;

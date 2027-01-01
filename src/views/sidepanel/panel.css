@@ -75,6 +75,7 @@ input[type='search'],
 select,
 textarea {
   font: inherit;
+  box-sizing: border-box;
   width: 100%;
   padding: 6px 8px;
   border-radius: 8px;
@@ -280,5 +281,36 @@ label {
 
 .compare-unique {
   margin-top: 6px;
+  font-size: 12px;
+}
+
+/* Archive: find, act on one, move all of it. */
+.archive-find {
+  margin: 8px 0 10px;
+}
+.archive-find select {
+  flex: 0 0 38%;
+}
+.archive-actions,
+.archive-files,
+.chips {
+  flex-wrap: wrap;
+}
+.archive-actions .archive-continue {
+  width: auto;
+  flex: 1 1 120px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.archive-files {
+  margin: 10px 0 6px;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.chips button {
+  padding: 4px 9px;
   font-size: 12px;
 }

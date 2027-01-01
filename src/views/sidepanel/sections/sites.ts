@@ -1,6 +1,6 @@
 import { BUILT_IN_PLATFORM_IDS, platformLabel } from '@domain/platforms';
 import { t, type Lang } from '@shared/i18n';
-import { isAddableHost, matchPatternFor } from '@shared/sites';
+import { isAddableHost, matchPatternFor, resolveSite, SITE_PRESETS } from '@shared/sites';
 import { updateSettings, type CustomSiteSetting, type Settings } from '@shared/settings';
 import { html, type SafeHtml } from '@views/html';
 import { el } from '../dom';
@@ -23,6 +23,7 @@ export interface SitesPorts {
 
 export function renderSites(settings: Settings): SafeHtml {
   const lang: Lang = settings.language;
+  const presets = SITE_PRESETS.filter((site) => !hasSite(settings, site.host));
   return html`
     <section>
       <h2>${t(lang, 'sitesSection')}</h2>
@@ -41,10 +42,17 @@ export function renderSites(settings: Settings): SafeHtml {
         )}
       </ul>
 
+      ${presets.length > 0 &&
+      html`<div class="chips">
+        ${presets.map(
+          (site) => html`<button class="site-preset" data-host="${site.host}">＋ ${site.label}</button>`,
+        )}
+      </div>`}
+
       <div class="field">
         <label for="site-host">${t(lang, 'sitesAddLabel')}</label>
         <div class="row">
-          <input type="text" id="site-host" placeholder="perplexity.ai" />
+          <input type="text" id="site-host" placeholder="www.perplexity.ai" />
           <button class="primary" id="site-add">${t(lang, 'sitesAdd')}</button>
         </div>
         <span class="hint" id="site-status"></span>
@@ -75,8 +83,8 @@ export function bindSites(
     })
     .catch(() => undefined);
 
-  el<HTMLButtonElement>(root, '#site-add').addEventListener('click', () => {
-    const host = normalizeHost(input.value);
+  const add = (typed: string): void => {
+    const { host, label } = resolveSite(normalizeHost(typed));
     if (!isAddableHost(host)) {
       status.textContent = t(lang, 'sitesInvalidHost');
       return;
@@ -93,13 +101,17 @@ export function bindSites(
         status.textContent = t(lang, 'sitesDenied');
         return;
       }
-      const next: CustomSiteSetting[] = [...settings.customSites, { host, label: host }];
+      const next: CustomSiteSetting[] = [...settings.customSites, { host, label }];
       void updateSettings({ customSites: next }).then(() => {
         input.value = '';
         status.textContent = '';
         onChanged();
       });
     });
+  };
+  el<HTMLButtonElement>(root, '#site-add').addEventListener('click', () => add(input.value));
+  root.querySelectorAll<HTMLButtonElement>('.site-preset').forEach((button) => {
+    button.addEventListener('click', () => add(button.dataset['host'] ?? ''));
   });
 
   root.querySelectorAll<HTMLButtonElement>('.site-remove').forEach((button) => {

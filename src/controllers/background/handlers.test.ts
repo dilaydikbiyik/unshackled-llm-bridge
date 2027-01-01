@@ -203,6 +203,59 @@ describe('archive', () => {
   });
 });
 
+describe('archive — in, out and onwards', () => {
+  const entries = [{ conversation, updatedAt: '2026-01-01T00:00:00.000Z' }];
+
+  it('imports only into an archive the user has turned on', async () => {
+    const importConversations = vi.fn(async () => ({ added: 1, updated: 0, kept: 0 }));
+    const off = setup({ repo: { importConversations }, settings: { archiveEnabled: false } });
+    await expect(off.call({ type: 'archive/import', entries })).rejects.toThrow('archive-off');
+    expect(importConversations).not.toHaveBeenCalled();
+
+    const on = setup({ repo: { importConversations }, settings: { archiveEnabled: true } });
+    expect(await on.call({ type: 'archive/import', entries })).toEqual({ added: 1, updated: 0, kept: 0 });
+  });
+
+  it('passes paging, filtering and deletion through to the store', async () => {
+    const readArchivePage = vi.fn(async () => ({ items: [] }));
+    const deleteConversation = vi.fn(async () => undefined);
+    const { call, repo } = setup({ repo: { readArchivePage, deleteConversation } });
+    await call({ type: 'archive/page', after: 'x' });
+    await call({ type: 'archive/search', query: 'q', platform: 'claude' });
+    expect(await call({ type: 'archive/delete', id: 'a' })).toEqual({ ok: true });
+    expect(readArchivePage).toHaveBeenCalledWith('x');
+    expect(repo.searchConversations).toHaveBeenCalledWith('q', 'claude');
+    expect(deleteConversation).toHaveBeenCalledWith('a');
+  });
+
+  it('continues an archived conversation in a new chat, as an attached file', async () => {
+    const { call, session, openTab, repo } = setup();
+    expect(await call({ type: 'archive/continue', id: conversation.id, target: 'claude' })).toEqual({ ok: true });
+    expect(openTab).toHaveBeenCalledWith('https://claude.ai/new', { active: true });
+    expect(session.snapshot()[pendingKey('claude')]).toMatchObject({
+      attachmentIds: ['att-1'],
+      contextFileName: 'ChatGPT-handoff.md',
+      fallbackText: expect.stringContaining('hello') as string,
+    });
+    expect(repo.recordFork).toHaveBeenCalledWith(expect.objectContaining({ cutIndex: 1 }), 'claude');
+  });
+
+  it('writes it into the box where the site takes no files', async () => {
+    const { call, session } = setup();
+    await call({ type: 'archive/continue', id: conversation.id, target: 'site:grok.com' });
+    expect(session.snapshot()[pendingKey('site:grok.com')]).toMatchObject({
+      attachmentIds: [],
+      text: expect.stringContaining('hello') as string,
+    });
+  });
+
+  it('opens nothing for a conversation that is gone', async () => {
+    const { call, openTab } = setup({ repo: { getConversation: vi.fn(async () => null) } });
+    expect(await call({ type: 'archive/continue', id: 'gone', target: 'claude' })).toEqual({ ok: false });
+    expect(openTab).not.toHaveBeenCalled();
+  });
+});
+
 describe('parallel comparison', () => {
   it('logs the comparison and parks the prompt for each target', async () => {
     const { call, local, session } = setup();

@@ -1,8 +1,20 @@
 import type { BridgeConversation } from '@domain/conversation/schema';
 import { parseConversation, serializeConversation } from '@domain/conversation/serializer';
 import type { PlatformId } from '@domain/platforms';
-import type { ArchiveHit, CapturedAttachmentMeta, ForkLineage } from '@shared/messages';
-import { createDatabase, type BridgeDatabase, type ForkRecord } from './db';
+import type { ArchiveEntry } from '@domain/archive/import';
+import type {
+  ArchiveHit,
+  ArchivePage,
+  CapturedAttachmentMeta,
+  ForkLineage,
+  ImportSummary,
+} from '@shared/messages';
+import {
+  createDatabase,
+  type BridgeDatabase,
+  type ConversationRecord,
+  type ForkRecord,
+} from './db';
 
 /**
  * Data-access layer over Dexie. IMPORTANT: only extension-context code
@@ -110,14 +122,82 @@ function toMeta(record: {
 // --- Archive ---
 
 export async function saveConversation(conversation: BridgeConversation): Promise<void> {
-  const now = new Date().toISOString();
-  await getDb().conversations.put({
+  await getDb().conversations.put(toRecord(conversation, new Date().toISOString()));
+}
+
+function toRecord(conversation: BridgeConversation, updatedAt: string): ConversationRecord {
+  return {
     id: conversation.id,
     sourcePlatform: conversation.sourcePlatform,
     title: conversation.title ?? firstLine(conversation),
     createdAt: conversation.createdAt,
-    updatedAt: now,
+    updatedAt,
     data: serializeConversation(conversation),
+  };
+}
+
+/**
+ * Adds conversations read from a file. An import never costs the user
+ * anything: where the archive already holds the same conversation, the longer
+ * copy stays, so an old backup cannot overwrite what has been said since.
+ */
+export async function importConversations(entries: readonly ArchiveEntry[]): Promise<ImportSummary> {
+  const db = getDb();
+  return db.transaction('rw', db.conversations, async () => {
+    const summary: ImportSummary = { added: 0, updated: 0, kept: 0 };
+    for (const { conversation, updatedAt } of entries) {
+      const existing = await db.conversations.get(conversation.id);
+      if (existing) {
+        const held = parseConversation(JSON.parse(existing.data)).messages.length;
+        if (held >= conversation.messages.length) {
+          summary.kept += 1;
+          continue;
+        }
+      }
+      await db.conversations.put(toRecord(conversation, updatedAt));
+      summary[existing ? 'updated' : 'added'] += 1;
+    }
+    return summary;
+  });
+}
+
+/** Browsers refuse a message above 64 MB, so a page ends well before that. */
+const PAGE_MAX_CHARS = 8_000_000;
+const PAGE_MAX_RECORDS = 100;
+
+/** The archive in pieces, by id so that no record is missed or repeated. */
+export async function readArchivePage(after = ''): Promise<ArchivePage> {
+  const records = await getDb()
+    .conversations.where('id')
+    .above(after)
+    .limit(PAGE_MAX_RECORDS)
+    .toArray();
+  const items: ArchivePage['items'] = [];
+  let size = 0;
+  for (const record of records) {
+    if (items.length > 0 && size + record.data.length > PAGE_MAX_CHARS) break;
+    size += record.data.length;
+    items.push({
+      conversation: parseConversation(JSON.parse(record.data)),
+      updatedAt: record.updatedAt,
+      forks: (await listForksFrom(record.id)).map(({ targetPlatform, cutIndex, createdAt }) => ({
+        targetPlatform,
+        cutIndex,
+        createdAt,
+      })),
+    });
+  }
+  const done = items.length === records.length && records.length < PAGE_MAX_RECORDS;
+  const last = items.at(-1)?.conversation.id;
+  return { items, ...(done || last === undefined ? {} : { next: last }) };
+}
+
+/** Removes a conversation and the record of where it was forked to. */
+export async function deleteConversation(id: string): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.conversations, db.forks, async () => {
+    await db.conversations.delete(id);
+    await db.forks.where('sourceConversationId').equals(id).delete();
   });
 }
 
@@ -141,49 +221,60 @@ export async function listConversations(limit = 200): Promise<BridgeConversation
 }
 
 /**
- * How many of the most recent conversations a search reads.
+ * How many conversations a search holds in memory at a time.
  *
- * Searching read the whole archive and parsed every record's JSON. A query
- * that matched nothing therefore parsed everything, which gets slower the
- * longer someone uses the extension — the opposite of what an archive should
- * do. The scan is bounded, and the recent end is the end people search.
+ * A search used to stop after the 500 most recent, which was harmless while
+ * visiting was the only way in. An imported history holds thousands, and a
+ * search that silently ignores the old ones answers "did I ever discuss this?"
+ * wrongly. It now reads on until it has enough results, a batch at a time.
  */
-export const SEARCH_SCAN_LIMIT = 500;
+export const SEARCH_BATCH = 200;
 
-/** Naive local full-text search; empty query returns the most recent entries. */
-export async function searchConversations(query: string, limit = 20): Promise<ArchiveHit[]> {
+/** Local full-text search, newest first; an empty query lists the most recent. */
+export async function searchConversations(
+  query: string,
+  platform?: PlatformId,
+  limit = 20,
+): Promise<ArchiveHit[]> {
   const needle = query.trim().toLowerCase();
-  const records = await getDb()
-    .conversations.orderBy('updatedAt')
-    .reverse()
-    .limit(SEARCH_SCAN_LIMIT)
-    .toArray();
+  // The stored text is JSON, where a quote or a line break is escaped.
+  const stored = JSON.stringify(needle).slice(1, -1);
   const hits: ArchiveHit[] = [];
-  for (const record of records) {
-    if (hits.length >= limit) break;
-    if (!needle) {
-      hits.push({ id: record.id, sourcePlatform: record.sourcePlatform, title: record.title, snippet: '', updatedAt: record.updatedAt });
-      continue;
-    }
-    // The serialized record carries the message text, so a string test rules
-    // out a record far more cheaply than parsing it does.
-    const couldMatch =
-      record.data.toLowerCase().includes(needle) || record.title.toLowerCase().includes(needle);
-    if (!couldMatch) continue;
-
-    const conversation = parseConversation(JSON.parse(record.data));
-    const match = conversation.messages.find((m) => m.content.toLowerCase().includes(needle));
-    if (match || record.title.toLowerCase().includes(needle)) {
+  for (let offset = 0; hits.length < limit; offset += SEARCH_BATCH) {
+    const records = await getDb()
+      .conversations.orderBy('updatedAt')
+      .reverse()
+      .offset(offset)
+      .limit(SEARCH_BATCH)
+      .toArray();
+    for (const record of records) {
+      if (hits.length >= limit) break;
+      if (platform && record.sourcePlatform !== platform) continue;
+      const snippet = needle ? matchIn(record, needle, stored) : '';
+      if (snippet === null) continue;
       hits.push({
         id: record.id,
         sourcePlatform: record.sourcePlatform,
         title: record.title,
-        snippet: match ? snippetAround(match.content, needle) : '',
+        snippet,
         updatedAt: record.updatedAt,
       });
     }
+    if (records.length < SEARCH_BATCH) break;
   }
   return hits;
+}
+
+/** The text around a match, empty when only the title matches, null for none. */
+function matchIn(record: ConversationRecord, needle: string, stored: string): string | null {
+  const inTitle = record.title.toLowerCase().includes(needle);
+  // A string test rules a record out far more cheaply than parsing it does.
+  if (!record.data.toLowerCase().includes(stored)) return inTitle ? '' : null;
+  const match = parseConversation(JSON.parse(record.data)).messages.find((m) =>
+    m.content.toLowerCase().includes(needle),
+  );
+  if (match) return snippetAround(match.content, needle);
+  return inTitle ? '' : null;
 }
 
 // --- Fork lineage ---
