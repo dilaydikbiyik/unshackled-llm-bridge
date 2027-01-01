@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] — 2027-01-02
+
+### Fixed
+- **Perplexity:** a transferred conversation landed with every line break removed, running speakers and
+  code together.
+- **Gemini** shows some visitors a new message box the extension did not recognise, so a transfer could
+  not fill it.
+
 ## [1.4.0] — 2027-01-02
 
 ### Added

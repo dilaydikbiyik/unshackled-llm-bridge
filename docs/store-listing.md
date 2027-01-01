@@ -41,8 +41,8 @@ You are deep in a conversation with one assistant and want a second opinion, or 
 usage limit, or the other model is simply better at this part. Unshackled LLM Bridge moves the
 conversation across — the history, the files you uploaded, and the model that produced it.
 
-- **Fork a conversation** to ChatGPT, Claude, Gemini, or any chat site you add yourself. Edit the
-  package before it lands.
+- **Fork a conversation** to ChatGPT, Claude, Gemini, DeepSeek, or any chat site you add yourself.
+  Take all of it, or tick just the messages you want. Edit the package before it lands.
 - **Bring the answer back.** A conversation that began as a fork remembers where it came from, and
   can carry what it learned into the chat that asked.
 - **Relay.** After the first hand-off, each trip carries only what the other side has not seen, so
@@ -59,7 +59,8 @@ conversation across — the history, the files you uploaded, and the model that 
 - **Compact context:** carry a Turkish (or other non-English) chat's history in English and get the
   reply in your language — 15–30% fewer tokens, translated on your device by Chrome.
 - **Long conversations are read whole**, even where the site keeps only the part on screen.
-- **Add any AI site**, including a local model running on your own machine. No selectors to write:
+- **Add any AI site**: Grok, Perplexity, Copilot and Mistral in one click, any other by its
+  address, including a local model running on your own machine. No selectors to write:
   the extension reads a chat page it has never seen by its shape.
 - **Compare answers** from several assistants and see where they part — which is where one of them
   is wrong.
@@ -70,7 +71,10 @@ conversation across — the history, the files you uploaded, and the model that 
   too. Nothing is added until you keep it.
 - **Summarize long chats** locally on your device via Chrome's built-in Summarizer API (no API
   key needed), or with your own Anthropic API key (optional).
-- **Search your history** across platforms (opt-in, off by default).
+- **One archive for all your chats** (opt-in, off by default). Search it across platforms, import
+  the official data exports of ChatGPT and Claude, and continue an old chat on any assistant.
+- **Take your history with you:** Markdown, JSON, HTML or PDF for one chat, or a ZIP of everything
+  that opens in Obsidian and can be restored.
 
 **Private by design.** There is no server and no account. Your conversations, files and settings
 stay in your browser. Each site you add asks for that one site, and removing it gives the
@@ -85,8 +89,8 @@ Bir asistanla derin bir sohbetin ortasındasın ve ikinci bir görüş istiyorsu
 sınırına çarptın; ya da bu kısımda diğer model daha iyi. Unshackled LLM Bridge sohbeti karşıya
 taşır: geçmişi, yüklediğin dosyaları ve cevabı üreten modeli.
 
-- **Sohbeti çatalla:** ChatGPT, Claude, Gemini veya kendi eklediğin herhangi bir siteye. Paketi
-  inmeden önce düzenle.
+- **Sohbeti çatalla:** ChatGPT, Claude, Gemini, DeepSeek veya kendi eklediğin herhangi bir siteye.
+  Tamamını taşı ya da yalnızca istediğin mesajları işaretle. Paketi inmeden önce düzenle.
 - **Cevabı geri getir.** Çatallanarak doğan bir sohbet nereden geldiğini hatırlar ve öğrendiğini
   soruyu soran konuşmanın içine taşıyabilir.
 - **Röle.** İlk aktarımdan sonra her sefer yalnızca karşı tarafın görmediğini taşır; böylece iki
@@ -103,7 +107,8 @@ taşır: geçmişi, yüklediğin dosyaları ve cevabı üreten modeli.
 - **Kompakt bağlam:** sohbet geçmişini İngilizce taşı, cevabı Türkçe al — %15–30 daha az
   token; çeviriyi Chrome cihazında yapar.
 - **Uzun sohbetler eksiksiz okunur**, site ekranda yalnızca bir kısmını tutsa bile.
-- **Her yapay zekâ sitesini ekleyebilirsin**, kendi makinende çalışan bir model dâhil. Seçici
+- **Her yapay zekâ sitesini ekleyebilirsin:** Grok, Perplexity, Copilot ve Mistral tek tıkla,
+  diğerleri adresiyle; kendi makinende çalışan bir model dâhil. Seçici
   yazmaya gerek yok: eklenti hiç görmediği bir sohbet sayfasını şeklinden okur.
 - **Cevapları karşılaştır** ve nerede ayrıştıklarını gör — birinin yanıldığı yer orasıdır.
 - **Taşınabilir profil:** tüm platformlardaki kendi arşivinden sayılır, senindir, düzenlersin ve
@@ -113,7 +118,11 @@ taşır: geçmişi, yüklediğin dosyaları ve cevabı üreten modeli.
   duyar. Sen onaylamadan hiçbir şey eklenmez.
 - **Uzun sohbetleri özetle:** Chrome'un cihaz içi özetleyicisiyle anahtarsız ve tamamen yerel,
   veya kendi Anthropic API anahtarınla (isteğe bağlı).
-- **Geçmişinde ara:** tüm platformlarda (isteğe bağlı, varsayılan kapalı).
+- **Tüm sohbetlerin için tek arşiv** (isteğe bağlı, varsayılan kapalı). Platformlar arasında ara,
+  ChatGPT ve Claude'un resmi veri dışa aktarımlarını içe al, eski bir sohbeti istediğin asistanda
+  sürdür.
+- **Geçmişin senin:** tek sohbet için Markdown, JSON, HTML veya PDF; tümü için Obsidian'da açılan ve
+  geri yüklenebilen bir ZIP.
 
 **Tasarımı gereği gizli.** Sunucu yok, hesap yok. Sohbetlerin, dosyaların ve ayarların tarayıcında
 kalır. Eklediğin her site yalnızca o site için izin ister, listeden kaldırınca izin geri gider.
@@ -137,7 +146,8 @@ Move an AI conversation, with its files and context, between AI chat sites the u
 | `sidePanel` | The extension's user interface: site list, status, comparison, profile, archive and settings. |
 | `tabs` | Opens the target site in a new tab when the user transfers a conversation, and finds the active tab for the keyboard shortcut. |
 | `scripting` | Registers the content script on a site the user has added and granted. Removing the site unregisters it. |
-| Host: `chatgpt.com`, `claude.ai`, `gemini.google.com` | Reads the conversation the user chooses to move and fills the target's message box. |
+| `nativeMessaging` (optional) | **Requested only when the user clicks "Connect local vault".** Exchanges sessions with the project's own helper program, which the user installs separately, so a chat can be handed to a coding agent on the same computer. Not needed for anything else. |
+| Host: `chatgpt.com`, `claude.ai`, `gemini.google.com`, `chat.deepseek.com` | Reads the conversation the user chooses to move and fills the target's message box. |
 | Optional hosts: `https://*/*`, `http://localhost/*`, `http://127.0.0.1/*` | **Requested one site at a time, never in advance.** Granted only when the user adds that site, through Chrome's own prompt, and revoked when they remove it. The localhost entries are what let a model running on the user's own machine be used. |
 
 ## Web-accessible resources (a reviewer will see these)

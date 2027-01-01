@@ -39,6 +39,17 @@ describe('GeminiAdapter.readConversation', () => {
   });
 });
 
+describe('GeminiAdapter.isReady', () => {
+  it('finds the newer composer, but only once its editor is running', async () => {
+    document.body.innerHTML = '<div data-test-id="prompt-input" contenteditable="true"></div>';
+    const adapter = new GeminiAdapter(selectors);
+    expect(await adapter.isReady()).toBe(false);
+
+    document.querySelector('div')!.setAttribute('data-lexical-editor', 'true');
+    expect(await adapter.isReady()).toBe(true);
+  });
+});
+
 describe('GeminiAdapter.uploadFile', () => {
   it('targets the configured drop zone', async () => {
     document.body.innerHTML = `<main><rich-textarea></rich-textarea></main>`;

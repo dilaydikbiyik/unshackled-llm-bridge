@@ -500,3 +500,10 @@ Compared with ThreadPort, ContextBridge, MoveChat, AI Exporter, AI Chat Exporter
 
 Left out on purpose: Notion sync (sends conversations to a server), auto-send, a prompt library (no evidence of demand
 in the listings found), and teach-by-pointing (still waiting for a real misread).
+
+## Session log — 2027-01-02 (1.4.1)
+
+- Checked the published 1.4.0 packages: checksums, versions, Safari app settings and signature.
+- Ran the built extension against live sites, signed out, sending nothing. Found and fixed lost line breaks on Perplexity
+  and an unrecognised Gemini message box; 14 of 14 live transfers passed afterwards.
+- Brought the store listing, permission notes and screenshots up to the 1.4.0 features.

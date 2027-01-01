@@ -58,6 +58,33 @@ describe('composer injection', () => {
     expect(execCommand).toHaveBeenCalledWith('insertText', false, 'hello');
   });
 
+  it('hands a Lexical editor the text as replacement input, which keeps its line breaks', async () => {
+    document.body.innerHTML = '<div id="composer" contenteditable="true" data-lexical-editor="true"></div>';
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    let received = '';
+    document.getElementById('composer')!.addEventListener('beforeinput', (event) => {
+      if ((event as InputEvent).inputType !== 'insertReplacementText') return;
+      received = (event as InputEvent).dataTransfer?.getData('text/plain') ?? '';
+      event.preventDefault();
+    });
+
+    await adapter().injectText('one\ntwo');
+
+    expect(received).toBe('one\ntwo');
+    expect(execCommand).not.toHaveBeenCalledWith('insertText', false, 'one\ntwo');
+  });
+
+  it('falls back to insertText when a Lexical editor ignores the replacement input', async () => {
+    document.body.innerHTML = '<div id="composer" contenteditable="true" data-lexical-editor="true"></div>';
+    const execCommand = vi.fn(() => true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+
+    await adapter().injectText('one\ntwo');
+
+    expect(execCommand).toHaveBeenCalledWith('insertText', false, 'one\ntwo');
+  });
+
   it('throws when no composer resolves, so the caller can fall back to the clipboard', async () => {
     // The wording is selector-agnostic now: a generic adapter finds its
     // composer heuristically, and can fail the same way.

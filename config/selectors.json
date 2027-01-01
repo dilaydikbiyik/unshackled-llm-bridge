@@ -1,5 +1,5 @@
 {
-  "version": 13,
+  "version": 14,
   "minExtensionVersion": "0.0.1",
   "platforms": {
     "chatgpt": {
@@ -91,7 +91,8 @@
     "gemini": {
       "composer": [
         "rich-textarea div.ql-editor[contenteditable='true']",
-        "div.ql-editor[contenteditable='true']"
+        "div.ql-editor[contenteditable='true']",
+        "[data-test-id='prompt-input'][data-lexical-editor='true']"
       ],
       "sendButton": [
         "[data-test-id='send-button'] button",

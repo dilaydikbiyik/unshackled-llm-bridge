@@ -15,13 +15,15 @@ Updated: 2027-01-02
 
 ## Next step
 
-- **1.4.0 is published** (2027-01-02, tag `v1.4.0`, all four packages checked: checksums, version, Safari app macOS 13.0+,
-  universal, valid ad-hoc signature). CI including e2e is green.
-- Try it with real accounts, following "Archive and added sites" in `docs/smoke-test.md`. **Not verified live:** imports were
-  tested on files shaped like the providers' exports, not real ones; the extension has not been run on Grok, Perplexity,
-  Copilot or Mistral, nor inside Safari. Fix what turns up as 1.4.1.
-- If a later release loses its macOS job to GitHub capacity, rerun the failed job: nothing is published until it passes.
-- `e2e/panel.spec.ts` "archive: records" sometimes takes ~32 s; it did before 1.4.0 too.
+- **1.4.1 is committed on `main`, not yet published:** push `main`, then tag `v1.4.1`. Upload only 1.4.1 packages to
+  stores. It fixes two live bugs in the published 1.4.0: Perplexity lost every line break, and one of Gemini's two message boxes (an A/B test) was not recognised.
+  Both use Lexical (an editor library); text goes in as `insertReplacementText`. Selector config is version 14.
+- Checked live on 2027-01-02, signed out, text delivery, nothing sent: Grok, Perplexity, Gemini (both boxes) receive the
+  package with its lines intact. **Not checked live:** ChatGPT, Claude, DeepSeek, Copilot and Mistral as targets (login or bot check),
+  file delivery, reading real conversations (including Gemini's new layout), and real ChatGPT/Claude export files.
+- **Firefox has never been run** (not installed on this Mac); neither has Safari.
+- Store listing text and images are updated for 1.4.0 (`docs/store-listing.md`, `npm run screenshots`).
+- If a release loses its macOS job to GitHub capacity, rerun the failed job: nothing is published until it passes.
 - Work directly on `main`; `fix/safari-packaging` is merged and can be deleted (local + GitHub).
 
 ## Owner steps

@@ -166,7 +166,10 @@ content, and it is never sent automatically.
 | `storage` | The local file sandbox, archive, settings, and your persona. |
 | `sidePanel` | The extension's UI surface. |
 | `tabs` | Opening the target platform when you transfer a conversation. |
-| Host access to the three platform domains | Reading the conversation and filling the composer. |
+| `scripting` | Running on a site you add, and stopping when you remove it. |
+| `nativeMessaging` *(optional)* | Talking to the local `ulb` helper. Asked for only when you connect the local vault. |
+| Any other site *(optional)* | Asked for one site at a time, when you add it. |
+| Host access to the four built-in platform domains | Reading the conversation and filling the composer. |
 
 Nothing else is requested. Any new permission has to earn a row in this table.
 

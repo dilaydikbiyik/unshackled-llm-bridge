@@ -120,7 +120,11 @@ export abstract class BaseAdapter implements PlatformAdapter {
    * - textarea/input: native value setter (bypasses React's value tracking so
    *   the change is not swallowed) + input event
    * - contenteditable: execCommand insertText — deprecated but the reliable
-   *   path into ProseMirror/Lexical editors, which ignore textContent writes
+   *   path into ProseMirror/Quill editors, which ignore textContent writes
+   * - Lexical (Perplexity, one of Gemini's two composers): insertText drops
+   *   every line break, so the text is offered as replacement input, which
+   *   keeps them. Gemini ignores insertFromPaste, and a real paste event is
+   *   something sites may turn into a file.
    */
   async injectText(text: string): Promise<void> {
     const el = this.composerElement();
@@ -139,6 +143,17 @@ export abstract class BaseAdapter implements PlatformAdapter {
     }
 
     document.execCommand('selectAll', false);
+    if (el.hasAttribute('data-lexical-editor')) {
+      // Lexical picks the new selection up asynchronously; without the wait
+      // the text lands beside a draft instead of replacing it.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData('text/plain', text);
+      const unhandled = el.dispatchEvent(
+        new InputEvent('beforeinput', { inputType: 'insertReplacementText', dataTransfer, bubbles: true, cancelable: true }),
+      );
+      if (!unhandled) return;
+    }
     document.execCommand('insertText', false, text);
   }
 
