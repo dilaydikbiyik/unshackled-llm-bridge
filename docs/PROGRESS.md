@@ -15,6 +15,8 @@ Updated: 2027-01-02
 
 ## Next step
 
+- **Roadmap:** `todo.md` → "Market analysis and roadmap — 2027-01-02", stages A–I. Start with **stage A (1.4.2)**, which comes
+  before any store upload: first-screen language, in-product data disclosure, privacy text, new ChatGPT export shape.
 - **1.4.1 is published** (2027-01-02, tag `v1.4.1`, all four packages checked, CI green). Upload only 1.4.1 packages to
   stores. It fixes two live bugs in the published 1.4.0: Perplexity lost every line break, and one of Gemini's two message boxes (an A/B test) was not recognised.
   Both use Lexical (an editor library); text goes in as `insertReplacementText`. Selector config is version 14.

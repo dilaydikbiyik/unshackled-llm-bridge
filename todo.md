@@ -507,3 +507,232 @@ in the listings found), and teach-by-pointing (still waiting for a real misread)
 - Ran the built extension against live sites, signed out, sending nothing. Found and fixed lost line breaks on Perplexity
   and an unrecognised Gemini message box; 14 of 14 live transfers passed afterwards.
 - Brought the store listing, permission notes and screenshots up to the 1.4.0 features.
+
+---
+
+## Market analysis and roadmap — 2027-01-02
+
+What similar products do, where they fall short, and every step that follows for this project, in order.
+
+**How far to trust it.** Store listings, vendor sites, the first page of store reviews, official policy pages, and this
+repository's own code. Most market sources are vendors describing themselves, and they disagree on prices. Nobody's
+revenue or active use was checked. Each step says what it rests on:
+`[policy]` official rule · `[code]` checked here today · `[review]` a user wrote it · `[vendor]` a seller claims it ·
+`[guess]` our inference, to be tested before much is built on it.
+
+### 1. Who is out there
+
+| Group | Examples (users, rating as listed) | Good at | Where they fall short |
+|---|---|---|---|
+| Chat transfer | ContextSwitchAI exporter (6K, 4.3) · Context Bridge (2K, 3.3) · Continue AI (1K, 5.0 from 4) · AI CHAT TRANSFER (761) · LLM Context Bridge (481, 3.7) · AI Context Bridge (34) · ThreadPort · AI Context Port · Migrate My AI Chat | One click, limit-reached button, token counter | One way, mostly text only; 3–15 free transfers a day or 5–10 a month; one sends the message by itself |
+| Export and organise | Superpower for ChatGPT (100K, 4.6) · AI Exporter (4.9 from 2.1K) · AI Toolbox ("40K+") · ChatExport AI (45+ sites, 13 formats) · XWX | Word, PDF, Notion, folders, bulk actions | Paywalls; bulk export stalls; broken formulas; XWX makes Pro PDFs on its server; no way back into a chat |
+| Memory | MemoryPlugin ($89–180 a year) · AI Context Flow · myNeutron · Supermemory · Membase (local, optional encrypted sync) | Automatic recall, many apps | Text mostly held on their servers; Mem0's OpenMemory extension was archived in March 2026 |
+| Comparison | ChatHub (200K, 4.6) · Panelize (free, 12 panels) · ChatALL · TypingMind | Same prompt everywhere, synced follow-ups | Shows answers, does not say where they disagree; panels break with site layouts |
+| Coding-agent hand-off | cli-continues · sessport · hop · agent-chorus | Many agents, sessions the target can resume natively | No browser side; new projects with 0–15 GitHub stars |
+| The providers | Gemini import (ZIP up to 5 GB) · Claude memory import | Free, official | Into their product only; text only; Gemini's excludes work accounts, the EEA, UK and Switzerland, and may train on it unless switched off; ChatGPT has no import |
+
+### 2. What it means for us
+
+1. **Transfer alone is a small niche.** Where a user count is shown, transfer extensions have at most 6K; exporters, organisers and
+   comparison tools have 40K–200K. Export and archive should bring people in; round trip and relay should keep them. `[guess]`
+2. **Trust is the opening.** In January 2026 two AI sidebars with about 900K users were caught copying chats, one of them
+   with a "Featured" badge. Badges, ratings and privacy texts all failed. "Check it yourself" is a claim few rivals can match.
+3. **Depth beats more sites.** ChatGPT, Gemini, Claude and DeepSeek are about 96% of AI-chat web visits (Similarweb,
+   November 2026, through a secondary source). They are our four built-in adapters; added sites come second.
+4. **What is lost on the way is everyone's weak spot:** images, files, formulas, code placement, long chats.
+5. **No rival seen combines** round trip, relay, file delivery, disagreement marking and a local agent bridge.
+
+### 3. Roadmap
+
+Work top to bottom. A step is finished only when its "Done when" is true. Every release also needs `npm run verify`, the
+browser tests, and the live check in `docs/smoke-test.md`.
+
+#### Stage A — 1.4.2: before any store upload
+
+- [ ] **A1. Open in the user's language.** `[code]` Settings default to Turkish and nothing reads the browser's language, so an
+      English speaker's first screen is Turkish; `default_locale` is `tr` too, so every other language falls back to it.
+      Use Turkish for Turkish browsers and English for the rest; keep a saved choice; set `default_locale` to `en`.
+      *Done when:* a test opens a fresh profile in `en`, `de` and `tr` and gets English, English, Turkish.
+- [ ] **A2. Tell, then ask, inside the extension.** `[policy]` Chrome requires prominent disclosure and consent in the product's own
+      interface, and disclosure even for data handled only locally (enforced since 2026-08-01). Our first-run card explains
+      forking but says nothing about data. Add what is read, where it is kept and when it leaves, with a clear accept button.
+      *Done when:* no page is read and no file captured before the user accepts, and a test proves it.
+- [ ] **A3. Correct `PRIVACY.md`.** `[policy]` `[code]` It says "collect" means sending data off the device; Chrome's FAQ counts local handling
+      too. It lacks the required Limited Use statement and never mentions DeepSeek. "Never leave your browser" must become
+      "go only to the site you choose". *Done when:* PRIVACY, README, listing and store form say the same thing.
+- [ ] **A4. Read the new ChatGPT export.** `[code]` Exports made since late 2026 have no `children` lists. We follow `parent` from
+      `current_node`, so normal chats import, but a chat without `current_node` is skipped (reproduced today). Find the last
+      message from `parent` links instead. *Done when:* fixtures of the old and the new shape both import fully.
+- [ ] **A5. Stop losing things silently on import.** `[code]` Images ChatGPT generated and artifacts (documents or apps Claude builds)
+      vanish without a marker, which breaks our own promise. *Done when:* each leaves at least a marker with its name.
+- [ ] **A6. Review the wording for AI-safeguard rules.** `[policy]` Chrome now bans extensions that get around the safeguards or usage
+      restrictions of AI services. Forking respects them, but "Unshackled", "break free" and "hit a usage limit" could be
+      misread by a reviewer. Say "continue with another assistant you use". *Owner decides:* whether the name stays.
+- [ ] **A7. Live check with real accounts (owner).** Fork both ways between ChatGPT and Claude, by file and as text; Gemini including its
+      new layout; DeepSeek, Copilot, Mistral; import one real ChatGPT and one real Claude export.
+      *Done when:* every line in `docs/smoke-test.md` has a date and a result.
+
+#### Stage B — 1.5.0: reach the first users
+
+- [ ] **B1. Publish on the Chrome Web Store, then Edge Add-ons (owner).** Everything below depends on real users.
+- [ ] **B2. Render HTML and PDF properly.** `[code]` `[review]` Our page prints raw Markdown: `**bold**`, table pipes, `$E=mc^2$`. Rivals
+      are judged on exactly this; one user reported determinants breaking. Render headings, lists, tables, links, code and
+      formulas with no outside files. *Done when:* a fixture with a table, nested list, code and a matrix looks right on paper.
+- [ ] **B3. Word export (`.docx`).** `[vendor]` Offered by every large exporter; `fflate` already writes the ZIP a `.docx` is.
+      *Done when:* the B2 fixture opens cleanly in Word and Google Docs.
+- [ ] **B4. Lead the listing with what people search for.** `[guess]` Export, import and search first, round trip second. Add images for
+      import, archive search and message picking, and a Turkish set. *Done when:* listing and images match the release.
+- [ ] **B5. "How to check us" page.** `[guess]` Which requests to expect in DevTools, each permission's reason, and how to rebuild the
+      package and compare it. Two Firefox builds in a row were identical today `[code]`. *Done when:* a stranger can follow it.
+- [ ] **B6. Repository front page.** `[code]` No topics, no website link, no `SECURITY.md`, no issue forms. Add them, plus a form for
+      "a site stopped working" that takes the diagnostics report.
+
+#### Stage C — 1.6.0: lose nothing on the way
+
+- [ ] **C1. Carry every image.** `[code]` `[vendor]` Images uploaded while the extension runs already travel. Images the assistant made, and
+      ones uploaded before it was installed, become `[image]`. Read them from the page, attach them and put them in exports; their links
+      expire, so save them at fork time. *Done when:* a generated image arrives on the target and appears in the HTML export.
+- [ ] **C2. Carry Claude artifacts and ChatGPT canvas.** `[code]` Today only a marker travels. Take the content when it is on the page or in
+      an export, as a file with a proper name. Needs a live look at the markup first.
+- [ ] **C3. Keep sources.** `[vendor]` `[code]` Import removes ChatGPT's citation marks. Keep web and research sources as numbered links.
+- [ ] **C4. Keep message times and the model of each answer.** `[code]` Our format has one date and one model per chat. Add both as optional
+      fields, raise the schema version, and keep reading old backups. *Done when:* a 1.4 backup restores and a new one keeps both.
+- [ ] **C5. Keep edited branches.** `[code]` Only the last branch is imported. Offer the others as separate conversations linked to the first.
+- [ ] **C6. Prove long chats are complete.** `[review]` Show "142 of 142 messages read" in the fork dialog and warn when a part is missing.
+      *Done when:* a fixture that hides messages triggers the warning.
+- [ ] **C7. Files for added sites.** `[code]` Sites the user adds get text only. Try the file drop and fall back to text when it does not land.
+- [ ] **C8. Optional thinking text.** `[vendor]` Off by default. We strip DeepSeek's reasoning today; some exporters keep it.
+
+#### Stage D — 1.7.0: an archive worth keeping
+
+- [ ] **D1. Protect the archive from the browser.** `[code]` We never ask for persistent storage or show space used, so a browser short of disk
+      space may delete it. Ask for persistence, show usage, handle "disk full" with a clear message.
+- [ ] **D2. Backup reminder.** `[vendor]` Scheduled backup is sold as a paid extra elsewhere. Remind after N days and save on one click.
+- [ ] **D3. Import Gemini history.** `[vendor]` Google Takeout → My Activity → Gemini Apps, JSON. Sources disagree on its structure, so get
+      a real file first. Then Grok and DeepSeek exports, if users ask.
+- [ ] **D4. Find things faster.** `[review]` Date range, sort order, match highlighting, exact phrase. Add an index only if search is slow at
+      5,000 conversations; measure first.
+- [ ] **D5. Organise.** `[vendor]` Tags and favourites across platforms; folders are limited or paid elsewhere. Carry them into backups and
+      Obsidian notes.
+- [ ] **D6. Select many.** `[review]` Export, tag or delete several at once, with progress and resume. A rival stalled at 4 of 128 chats.
+      *Done when:* 1,000 conversations export without freezing the panel.
+- [ ] **D7. Encrypted backup file.** `[guess]` An optional password on the ZIP. Carrying that file is also how two computers stay in
+      step without a server, which fits ADR 001.
+
+#### Stage E — 1.8.0: fewer clicks, same promise
+
+- [ ] **E1. Offer a hand-off when a chat is blocked.** `[vendor]` Several rivals do this. When the page says the limit is reached, show a quiet
+      "Continue in…" button. Selectors go in config; never open or send by itself. Word it as A6 requires.
+- [ ] **E2. Repeat the last transfer.** `[guess]` Same target and options in one click.
+- [ ] **E3. Size against the target.** `[vendor]` Show what share of the target's context window the package takes. The limits belong in the
+      remote config, because they change.
+- [ ] **E4. Warn about secrets before they travel.** `[code]` Nothing checks for API keys, passwords, ID or card numbers. Find them
+      locally and offer to mask. *Done when:* the sample set is caught and ordinary code raises no alarm.
+- [ ] **E5. Summaries without Anthropic.** `[code]` Accept a local model (Ollama or any OpenAI-compatible address on this machine). Chrome's
+      summarizer officially covers five languages and Turkish is not one, so say so rather than return a poor summary.
+- [ ] **E6. Teach by pointing.** The open item under "Universal platform support". Start when the first real misread is reported.
+- [ ] **E7. Accessibility pass.** `[guess]` Keyboard order, focus, labels, contrast and screen reader in panel and dialog, plus an automatic
+      check in the browser tests.
+
+#### Stage F — 1.9.0: comparison that says something
+
+- [ ] **F1. Follow-up to all.** `[vendor]` Put the next question into every compared tab; the user still presses send in each.
+- [ ] **F2. Save and export a comparison.** `[vendor]` `[code]` The panel shows only the newest three. Keep them in the archive and export with the
+      disagreements marked.
+- [ ] **F3. Ask one assistant to settle it.** `[guess]` Fork the answers and their disagreements into a chosen chat as a question.
+- [ ] **F4. Measure the disagreement marker.** `[guess]` This is our strongest difference, so test it: 50 real answer pairs in Turkish
+      and English, labelled by hand. *Done when:* false alarms and misses are written down and the worst case is fixed.
+
+#### Stage G — other browsers
+
+- [ ] **G1. Firefox: declare data use.** `[policy]` `[code]` New add-ons must carry `data_collection_permissions`; ours has none, so the store will
+      refuse it. Built-in consent needs Firefox 140, and we allow 128. Raise the minimum to 140. Decide the declared values
+      with the transfer in mind: chat text does go to another site at the user's request.
+- [ ] **G2. Firefox: run it for the first time.** Fork, archive, file drop and sidebar on a real Firefox, then a smoke test in CI.
+- [ ] **G3. Firefox: source package.** `[policy]` Reviewers rebuild bundled code and expect no difference. Write exact build steps and test
+      them on Ubuntu 24.04 with Node 24. Then submit (owner).
+- [ ] **G4. Safari: try it, then TestFlight.** `[policy]` Apple packages an uploaded ZIP without a Mac or Xcode, but needs the paid developer
+      programme. Some developers report the upload page missing. Do this only if people ask for Safari.
+- [ ] **G5. Phone.** `[review]` One Superpower user complained of desktop only. Test Firefox for Android after G2; promise nothing before.
+
+#### Stage H — coding agents
+
+- [ ] **H1. Sessions the target can resume.** `[vendor]` cli-continues and sessport write native sessions; we write a brief. Start with Claude
+      Code and Codex only, never overwriting an existing file.
+- [ ] **H2. Read more agents.** `[code]` We read Claude Code, Codex and Antigravity sessions. Add Gemini CLI, then Cursor.
+- [ ] **H3. Mask secrets in capsules.** `[vendor]` sessport does. Share the code from E4.
+- [ ] **H4. Lead with web ↔ agent.** No agent tool seen has a browser side. Show it in the README with one short recording.
+- [ ] **H5. Publish `ulb` on npm (owner).** `[code]` The package is marked private, so users must clone the repository.
+
+#### Stage I — open format and staying alive
+
+- [ ] **I1. Speak the open format.** The Data Transfer Initiative lists an "AI Conversation History" schema (fields `details`,
+      `identifiers`, `messages`; updated May 2026) with no version shown. Add export and import once C4 is done; keep ours as the
+      full-detail format.
+- [ ] **I2. Weekly drift check.** `[code]` Gemini was serving two different message boxes on the same day. Run the signed-out live check from
+      1.4.1 as `npm run live`, repeat it enough to meet both variants, never pass a bot check, never send.
+- [ ] **I3. Say what broke, where.** A public status note per site and version, updated with each selector fix.
+- [ ] **I4. Dependency and code scanning in CI.** `[code]` There is none. Add Dependabot, `npm audit` and CodeQL.
+- [ ] **I5. More languages.** `[guess]` After A1, add those that store visitors actually use.
+- [ ] **I6. Decide on money (owner).** Rivals charge $5–20 a month or $29–79 once. Staying free and open is a real difference; if costs
+      appear, prefer donations. A paid licence check would add a third network request and weaken ADR 001.
+
+### 4. Seen elsewhere, left out on purpose
+
+- **Sending by itself** (LLM Context Bridge does): against ADR 006.
+- **Cloud memory or sync:** against ADR 001. D7 covers two computers.
+- **Direct Notion or Google Docs upload:** sends chats to another server. Markdown and Word files cover it.
+- **Bulk delete inside ChatGPT or Claude:** acts on the user's account, cannot be undone, and is not about moving a chat.
+- **Reading whole accounts through private site interfaces:** OpenAI's terms restrict automated extraction; official export files do
+  the same job safely.
+- **Prompt library, folders in the site's own sidebar, voice download:** crowded, and not our purpose.
+- **Embedding sites in panels, as Panelize does:** breaks with each layout change and needs wide permissions.
+
+### 5. Checking that it works
+
+There is no telemetry, so use what is public: store users, rating and reviews, GitHub issues, and release downloads.
+
+- [ ] Read our own and five rivals' reviews on the first of each month; add what repeats to this list.
+- [ ] After 90 days in the store, revisit every `[guess]`: keep, change or drop it.
+- [ ] Redo this analysis in July 2027, or sooner if ChatGPT ships an import or a store rule changes.
+
+### 6. Not settled
+
+- Two TechRadar switching guides, the Firefox listing of Universal AI Exporter and two security write-ups could not be read.
+- Only the first page of reviews was read for six products (47 reviews); their star ratings were not visible.
+- Whether Mozilla already requires the data declaration for existing add-ons. Ours would be new, so it applies either way.
+- Whether Anthropic's consumer terms limit extensions like this one. Read them before B1.
+
+### 7. Sources
+
+- **Transfer:** [ContextSwitchAI](https://chromewebstore.google.com/detail/ai-chat-exporter-transfer/oodgeokclkgibmnnhegmdgcmaekblhof) ·
+  [Context Bridge](https://chromewebstore.google.com/detail/context-bridge-extract-an/edcijgpolhofmmfgamonenldclgjimeh) ·
+  [Continue AI](https://chromewebstore.google.com/detail/continue-ai-%E2%80%94-move-your-a/cojmibmimpeakmgllhpolgbjienedfkf) ·
+  [LLM Context Bridge](https://chromewebstore.google.com/detail/llm-context-bridge/bnhhfhomnkpabjchaekdjlagimphdhfl) ·
+  [AI Context Bridge](https://chromewebstore.google.com/detail/ai-context-bridge-transfe/mbbblemlfgmccjoffcojcgmpneajildl) ·
+  [AI CHAT TRANSFER](https://chromewebstore.google.com/detail/ai-chat-transfer/gfeohkmgfphhoodfhiaffmgcoeljhnhp) ·
+  [ThreadPort](https://chromewebstore.google.com/detail/threadport-%E2%80%94-ai-chat-expo/kclkpikpgnldnpnmojkcnoclcihmhhmd) ·
+  [AI Context Port](https://nyoar.com/apps/contextport/) · [Migrate My AI Chat](https://migratemyaichat.com/)
+- **Export and comparison:** [AI Exporter](https://chromewebstore.google.com/detail/ai-exporter-save-chatgpt/kagjkiiecagemklhmhkabbalfpbianbe/reviews) ·
+  [Superpower](https://chromewebstore.google.com/detail/superpower-chatgpt/amhmeenmapldpjdedekalnfifgnpfnkc/reviews) ·
+  [AI Toolbox](https://www.ai-toolbox.co/compare/best-ai-chat-extensions) · [ChatExport AI](https://chatexportai.com/) ·
+  [XWX](https://www.xwxexporter.com/en) · [Panelize](https://panelize.dev/compare/ai-chatbot-comparison-tools/) ·
+  [TypingMind on ChatHub](https://docs.typingmind.com/resources/chathub-alternatives)
+- **Memory:** [MemoryPlugin](https://blog.memoryplugin.com/best-ai-memory-tools/) ·
+  [OpenMemory's end](https://www.memoryplugin.com/alternatives/openmemory) · [Membase](https://membase.com/blog/best-ai-memory-extensions)
+- **Agents:** [cli-continues](https://github.com/ankitsamaddar/cli-continues) · [sessport](https://github.com/lanternsmith/sessport) ·
+  [hop](https://github.com/CY19981022/hop) · [agent-chorus](https://github.com/cote-star/agent-chorus)
+- **Providers and market:** [Gemini import](https://www.digitaltrends.com/computing/you-can-easily-move-to-gemini-ai-from-chatgpt-and-claude-ai/) ·
+  [what each tool imports](https://memorybridgeai.xyz/en/guides/move-memory-between-ai-tools/) ·
+  [market share](https://aibusinessweekly.net/p/ai-market-share-2026) · [AI portability](https://peckjon.substack.com/p/ai-portability-in-2026)
+- **Export formats:** [ChatGPT export change](https://github.com/mohamed-chs/convoviz/issues/70) ·
+  [the same on OpenAI's forum](https://community.openai.com/t/data-export-regression-edited-writing-block-content-and-branch-ordering-metadata-missing-from-new-exports/1440692) ·
+  [Gemini Takeout](https://blog.memoryplugin.com/export-gemini-chat-history-google-takeout/) · [DTI schema](https://schemas.pub/schemas/24)
+- **Rules:** [Chrome policy update 2026](https://developer.chrome.com/blog/cws-policy-updates-2026) ·
+  [Chrome user data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) ·
+  [Chrome disclosure](https://developer.chrome.com/docs/webstore/program-policies/disclosure-requirements) ·
+  [Firefox consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) ·
+  [Firefox source code](https://extensionworkshop.com/documentation/publish/source-code-submission/) ·
+  [Safari packager](https://developer.apple.com/documentation/safariservices/packaging-and-distributing-safari-web-extensions-with-app-store-connect) ·
+  [Chrome Summarizer](https://developer.chrome.com/docs/ai/summarizer-api)
+- **Security:** [two extensions copying chats, January 2026](https://thehackernews.com/2026/01/two-chrome-extensions-caught-stealing.html)
