@@ -4,7 +4,7 @@ Updated: 2027-01-02
 
 ## Where it stands
 
-- **v1.3.4 committed, tagged (`v1.3.4`), and pushed to `origin/main` with automated macOS Safari `.app` release builds.**
+- **v1.4.0 is the published version**, released from `main` by its tag.
 - **Automated Multi-Browser Release Pipeline (`.github/workflows/{ci,release}.yml`, `scripts/build-browsers.mjs`, `scripts/package.mjs`):**
   - Every `v*` tag builds and publishes 4 assets to GitHub Releases: Chromium zip (`Chrome/Edge/Yandex/Brave/Arc/Opera`), Firefox AMO zip (`dist-firefox/`), Safari WebExtension source zip, AND a ready-to-run `Unshackled-LLM-Bridge-Safari-macOS-<ver>.zip` compiled on GitHub Actions `macos-latest` (no local Xcode needed!).
 - **Universal Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{ulb,mcp,native-host}.mjs`):**
@@ -15,14 +15,13 @@ Updated: 2027-01-02
 
 ## Next step
 
-- **1.4.0 is committed on `main`, not yet published:** archive import (ChatGPT/Claude exports), ZIP backup and restore,
-  HTML/PDF, continue/delete/filter, message picking, one-click Grok/Perplexity/Copilot/Mistral, and the fixes in `CHANGELOG.md`.
-- To publish: the user pushes `main`, then the `v1.4.0` tag; the tag starts the release build. If GitHub drops the macOS job,
-  rerun the failed job: nothing is published until it passes.
-- Safari packaging fix is verified (run 53204537705: macOS 13.0+, universal, right version). Not yet run inside Safari.
-- **Not verified live:** imports were tested on files shaped like the providers' exports, not real ones; the four
-  one-click sites were not opened with the extension (only their addresses were checked).
-- `e2e/panel.spec.ts` "archive: records" sometimes takes ~32 s; it did before this work too.
+- **1.4.0 is published** (2027-01-02, tag `v1.4.0`, all four packages checked: checksums, version, Safari app macOS 13.0+,
+  universal, valid ad-hoc signature). CI including e2e is green.
+- Try it with real accounts, following "Archive and added sites" in `docs/smoke-test.md`. **Not verified live:** imports were
+  tested on files shaped like the providers' exports, not real ones; the extension has not been run on Grok, Perplexity,
+  Copilot or Mistral, nor inside Safari. Fix what turns up as 1.4.1.
+- If a later release loses its macOS job to GitHub capacity, rerun the failed job: nothing is published until it passes.
+- `e2e/panel.spec.ts` "archive: records" sometimes takes ~32 s; it did before 1.4.0 too.
 - Work directly on `main`; `fix/safari-packaging` is merged and can be deleted (local + GitHub).
 
 ## Owner steps
