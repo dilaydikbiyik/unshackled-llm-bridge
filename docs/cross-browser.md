@@ -39,8 +39,8 @@ Unshackled LLM Bridge is built on standard WebExtensions + DOM APIs so it is not
 ### 3. Safari (macOS)
 Safari requires WebExtensions to be wrapped inside a macOS `.app` bundle — end users never need Xcode:
 - **Ready-made app from GitHub Releases (no Xcode required):**
-  1. Download `Unshackled-LLM-Bridge-Safari-macOS-<version>.zip` from the latest GitHub Release (built automatically on macOS CI).
+  1. Download `Unshackled-LLM-Bridge-Safari-macOS-<version>.zip` from the latest GitHub Release (built automatically on macOS CI). Requires macOS 13+ with Safari 17+, on Apple silicon or Intel.
   2. Unzip and drag **Unshackled LLM Bridge.app** into `/Applications`, open it once.
-  3. In Safari, enable **Safari → Settings → Extensions → Unshackled LLM Bridge** *(for ad-hoc community builds without a paid Apple Developer signature, tick **Safari → Develop → Allow Unsigned Extensions** once)*.
+  3. In Safari, enable **Safari → Settings → Extensions → Unshackled LLM Bridge** *(for ad-hoc community builds without a paid Apple Developer signature, tick **Safari → Develop → Allow Unsigned Extensions**; Safari resets this every time it quits, so tick it again after each restart)*.
 - **Or build locally with Xcode:** `npm run build && npm run build:safari -- --xcode` → open `dist-safari-xcode/` → press **Run (⌘R)**.
 - Note: Chrome's built-in on-device AI APIs (`Translator`, `Summarizer`) gracefully disable themselves in Edge/Yandex/Firefox/Safari; full transfer, trimming, portable memory, document extraction, parallel comparison, and BYO Anthropic summarization all work across every browser.

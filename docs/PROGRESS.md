@@ -1,6 +1,6 @@
 # unshackled-llm-bridge — progress (handoff)
 
-Updated: 2026-12-21
+Updated: 2027-01-01
 
 ## Where it stands
 
@@ -15,8 +15,14 @@ Updated: 2026-12-21
 
 ## Next step
 
-- Download `Unshackled-LLM-Bridge-Safari-macOS-1.3.3.zip` from GitHub Releases to try Safari without installing Xcode.
+- On branch `fix/safari-packaging`: `.github/workflows/release.yml` now builds the Safari app universal (arm64 + x86_64), for macOS 13.0+,
+  with the release version; `docs/cross-browser.md` states requirements and that Safari resets "Allow Unsigned Extensions" on quit.
+- **Not yet built:** no Xcode on this Mac. Push a branch and run the Release workflow by hand (`workflow_dispatch`;
+  publishing is tag-only), then check `LSMinimumSystemVersion`, `lipo -archs` and the version in the artifact. Then release 1.3.5.
+- Published 1.3.4 Safari zip still needs macOS 26.5+ on Apple silicon and shows version 1.0. Inspected 2027-01-01
+  (checksum, signature, bundled scripts fine), not yet run in Safari.
 
 ## Owner steps
 
+- Open the Safari app, allow unsigned extensions, enable it, and try a fork on each site.
 - Upload release zips to Chrome Web Store / Edge Add-ons / Firefox AMO (and optionally Mac App Store with an Apple Developer account for zero-prompt Safari install); live smoke check (`docs/smoke-test.md`).

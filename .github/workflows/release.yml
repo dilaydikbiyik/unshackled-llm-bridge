@@ -49,6 +49,7 @@ jobs:
       - name: Convert WebExtension to Xcode project & build macOS .app
         run: |
           npm run build:safari -- --xcode
+          VERSION=$(node -p "require('./package.json').version")
           PROJ=$(find dist-safari-xcode -maxdepth 3 -name "*.xcodeproj" | head -n 1)
           echo "Using Xcode project: $PROJ"
           xcodebuild \
@@ -56,6 +57,12 @@ jobs:
             -scheme "Unshackled LLM Bridge" \
             -configuration Release \
             -derivedDataPath dist-safari-build \
+            -destination "generic/platform=macOS" \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            MACOSX_DEPLOYMENT_TARGET=13.0 \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$VERSION" \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM="" \
@@ -63,7 +70,6 @@ jobs:
           APP=$(find dist-safari-build/Build/Products/Release -maxdepth 2 -name "*.app" | head -n 1)
           echo "Built Safari app: $APP"
           mkdir -p release-safari
-          VERSION=$(node -p "require('./package.json').version")
           ditto -c -k --sequesterRsrc --keepParent "$APP" "release-safari/Unshackled-LLM-Bridge-Safari-macOS-${VERSION}.zip"
           ls -lh release-safari/
 
