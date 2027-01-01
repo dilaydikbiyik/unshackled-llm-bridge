@@ -4,7 +4,7 @@ Updated: 2027-01-02
 
 ## Where it stands
 
-- **v1.4.0 is the published version**, released from `main` by its tag.
+- **v1.4.1 is the published version**, released from `main` by its tag.
 - **Automated Multi-Browser Release Pipeline (`.github/workflows/{ci,release}.yml`, `scripts/build-browsers.mjs`, `scripts/package.mjs`):**
   - Every `v*` tag builds and publishes 4 assets to GitHub Releases: Chromium zip (`Chrome/Edge/Yandex/Brave/Arc/Opera`), Firefox AMO zip (`dist-firefox/`), Safari WebExtension source zip, AND a ready-to-run `Unshackled-LLM-Bridge-Safari-macOS-<ver>.zip` compiled on GitHub Actions `macos-latest` (no local Xcode needed!).
 - **Universal Web ↔ Local Agent & Agent ↔ Agent Bridge (`dist-bridge/{ulb,mcp,native-host}.mjs`):**
@@ -15,7 +15,7 @@ Updated: 2027-01-02
 
 ## Next step
 
-- **1.4.1 is committed on `main`, not yet published:** push `main`, then tag `v1.4.1`. Upload only 1.4.1 packages to
+- **1.4.1 is published** (2027-01-02, tag `v1.4.1`, all four packages checked, CI green). Upload only 1.4.1 packages to
   stores. It fixes two live bugs in the published 1.4.0: Perplexity lost every line break, and one of Gemini's two message boxes (an A/B test) was not recognised.
   Both use Lexical (an editor library); text goes in as `insertReplacementText`. Selector config is version 14.
 - Checked live on 2027-01-02, signed out, text delivery, nothing sent: Grok, Perplexity, Gemini (both boxes) receive the
